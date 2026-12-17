@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { Plus } from "lucide-react";
 import { AddJourneyModal } from "./components/AddJourneyModal.jsx";
@@ -9,6 +9,7 @@ import { NotificationList } from "./components/NotificationList.jsx";
 import { RailwayRoute } from "./components/RailwayRoute.jsx";
 import { RiskEvidence } from "./components/RiskEvidence.jsx";
 import { ScenarioStudio } from "./components/ScenarioStudio.jsx";
+import { TrainSelect } from "./components/TrainSelect.jsx";
 import { VerdictPanel } from "./components/VerdictPanel.jsx";
 
 function SkeletonView() {
@@ -25,12 +26,14 @@ export default function App() {
   const [isDemo, setIsDemo] = useState(
     () => typeof window !== "undefined" && window.location.pathname === "/demo"
   );
-  const [activeJourneyId, setActiveJourneyId] = useState("demo-1");
-  const [journeysList, setJourneysList] = useState([]);
+  const [leg1Trains, setLeg1Trains] = useState([]);
+  const [leg2Trains, setLeg2Trains] = useState([]);
+  const [selectedLeg1Id, setSelectedLeg1Id] = useState("l1-12559");
+  const [selectedLeg2Id, setSelectedLeg2Id] = useState("l2-12301");
   const [fogProfiles, setFogProfiles] = useState({});
   const [activeFogProfile, setActiveFogProfile] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
   const [modalOpen, setModalOpen] = useState(false);
+
   const [data, setData] = useState(null);
   const [healthMode, setHealthMode] = useState("local");
   const [activeFixture, setActiveFixture] = useState("safe");
@@ -54,22 +57,22 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  async function loadInitial(jid = activeJourneyId) {
+  async function loadInitial() {
     setLoading(true);
     setError(null);
     try {
-      const [jRes, listRes, hRes] = await Promise.all([
-        fetch(`/api/journey/${jid}`),
-        fetch("/api/journeys"),
+      const [jRes, tRes, hRes] = await Promise.all([
+        fetch("/api/journey/demo-1"),
+        fetch("/api/trains"),
         fetch("/api/health"),
       ]);
       if (!jRes.ok) throw new Error(`Backend unavailable (${jRes.status})`);
-      const jJson = await jRes.json();
-      setData(jJson);
-      if (listRes.ok) {
-        const lJson = await listRes.json();
-        setJourneysList(lJson.journeys || []);
-        setFogProfiles(lJson.fog_profiles || {});
+      setData(await jRes.json());
+      if (tRes.ok) {
+        const tJson = await tRes.json();
+        setLeg1Trains(tJson.leg1_trains || []);
+        setLeg2Trains(tJson.leg2_trains || []);
+        setFogProfiles(tJson.fog_profiles || {});
       }
       if (hRes.ok) {
         const hJson = await hRes.json();
@@ -83,15 +86,73 @@ export default function App() {
   }
 
   useEffect(() => {
-    loadInitial(activeJourneyId);
-  }, [activeJourneyId]);
+    loadInitial();
+  }, []);
+
+  const selectedLeg1 = useMemo(
+    () => leg1Trains.find((t) => t.id === selectedLeg1Id) || leg1Trains[0],
+    [leg1Trains, selectedLeg1Id]
+  );
+
+  // Dependent Leg 2 options: depart from Leg 1's arrival station after Leg 1's arrival
+  const availableLeg2 = useMemo(() => {
+    if (!selectedLeg1) return leg2Trains;
+    return leg2Trains.filter(
+      (t) => t.from_code === selectedLeg1.to_code && t.dep_min > selectedLeg1.arr_min
+    );
+  }, [leg2Trains, selectedLeg1]);
+
+  async function evaluatePair(l1Id, l2Id, fogKey = activeFogProfile) {
+    if (!l1Id || !l2Id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pair/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leg1_id: l1Id,
+          leg2_id: l2Id,
+          fog_profile: fogKey || null,
+        }),
+      });
+      if (!res.ok) throw new Error(`Evaluation failed (${res.status})`);
+      setData(await res.json());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleSelectLeg1(t1) {
+    setSelectedLeg1Id(t1.id);
+    const matchingL2 = leg2Trains.filter(
+      (t2) => t2.from_code === t1.to_code && t2.dep_min > t1.arr_min
+    );
+    const nextL2 = matchingL2[0]?.id || "";
+    setSelectedLeg2Id(nextL2);
+    if (nextL2) {
+      evaluatePair(t1.id, nextL2, activeFogProfile);
+    }
+  }
+
+  function handleSelectLeg2(t2) {
+    setSelectedLeg2Id(t2.id);
+    evaluatePair(selectedLeg1Id, t2.id, activeFogProfile);
+  }
+
+  function handleSelectFogProfile(profileKey) {
+    setActiveFogProfile(profileKey);
+    evaluatePair(selectedLeg1Id, selectedLeg2Id, profileKey);
+  }
 
   async function handleSelectFixture(key) {
     setBusy(true);
     setActiveFixture(key);
     setError(null);
     try {
-      const res = await fetch(`/api/journey/${activeJourneyId}/fixture/${key}`, { method: "POST" });
+      const res = await fetch(`/api/journey/demo-1/fixture/${key}`, { method: "POST" });
       if (!res.ok) throw new Error(`Fixture request failed (${res.status})`);
       const json = await res.json();
       setData((prev) => ({ ...prev, ...json }));
@@ -105,7 +166,7 @@ export default function App() {
   async function handleRunSweep() {
     setSweepState({ status: "loading", message: "" });
     try {
-      const res = await fetch(`/api/journey/${activeJourneyId}/evaluate`, { method: "POST" });
+      const res = await fetch("/api/journey/demo-1/evaluate", { method: "POST" });
       if (!res.ok) throw new Error(`Sweep failed (${res.status})`);
       const json = await res.json();
       setData((prev) => ({ ...prev, ...json }));
@@ -118,25 +179,11 @@ export default function App() {
     }
   }
 
-  async function handleSelectFogProfile(profileKey) {
-    setActiveFogProfile(profileKey);
-    if (!profileKey) return;
+  async function handleCustomCreated(newId) {
     setBusy(true);
-    setError(null);
     try {
-      const res = await fetch(`/api/journey/${activeJourneyId}/fog/${profileKey}`, {
-        method: "POST",
-      });
-      if (!res.ok) throw new Error(`Fog profile failed (${res.status})`);
-      const json = await res.json();
-      setData((prev) => ({ ...prev, ...json }));
-      const listRes = await fetch("/api/journeys");
-      if (listRes.ok) {
-        const lJson = await listRes.json();
-        setJourneysList(lJson.journeys || []);
-      }
-    } catch (err) {
-      setError(err.message);
+      const res = await fetch(`/api/journey/${newId}`);
+      if (res.ok) setData(await res.json());
     } finally {
       setBusy(false);
     }
@@ -192,68 +239,60 @@ export default function App() {
                 />
               )}
 
-              {/* Restrained Corridor & Time-of-Day Fog Bar */}
-              <div className="editorial-card flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <select
-                    aria-label="Select route"
-                    value={activeJourneyId}
-                    onChange={(e) => {
-                      setActiveFogProfile("");
-                      setActiveJourneyId(e.target.value);
-                    }}
-                    className="min-h-[44px] max-w-[360px] rounded-lg border border-[#E7E3DA] bg-[#F6F4EF] px-3 py-2 text-xs font-medium text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
-                  >
-                    {journeysList
-                      .filter(
-                        ({ evaluation: ev }) =>
-                          statusFilter === "ALL" || ev?.status === statusFilter
-                      )
-                      .map(({ journey: j, evaluation: ev }) => (
-                        <option key={j.journey_id} value={j.journey_id}>
-                          {j.origin_station} → {j.transfer_station} → {j.destination_station} •{" "}
-                          {j.title} ({ev?.status || "—"})
-                        </option>
-                      ))}
-                  </select>
+              {/* Split Leg 1 -> Leg 2 Train Selector + Time-of-Day Fog */}
+              {!isDemo && leg1Trains.length > 0 && (
+                <section className="editorial-card p-4 sm:p-5">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <TrainSelect
+                      label="First train (Origin → Transfer hub)"
+                      trains={leg1Trains}
+                      selectedId={selectedLeg1Id}
+                      onSelect={handleSelectLeg1}
+                      timeField="arr_min"
+                      timeLabel="Arr"
+                      disabled={busy}
+                    />
 
-                  <select
-                    aria-label="Filter by status"
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="min-h-[44px] rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#697581] focus:border-[#C65D3A] focus:outline-none"
-                  >
-                    <option value="ALL">All routes ({journeysList.length})</option>
-                    <option value="SAFE">SAFE</option>
-                    <option value="WATCH">WATCH</option>
-                    <option value="ALERT">ALERT</option>
-                    <option value="UNCERTAIN">UNCERTAIN</option>
-                  </select>
+                    <TrainSelect
+                      label={`Onward train (from ${selectedLeg1?.to_code || "CNB"})`}
+                      trains={availableLeg2}
+                      selectedId={selectedLeg2Id}
+                      onSelect={handleSelectLeg2}
+                      timeField="dep_min"
+                      timeLabel="Dep"
+                      disabled={busy}
+                    />
 
-                  <select
-                    aria-label="Time of day fog simulation"
-                    value={activeFogProfile}
-                    onChange={(e) => handleSelectFogProfile(e.target.value)}
-                    disabled={busy}
-                    className="min-h-[44px] rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
-                  >
-                    <option value="">Time-of-day fog: Default</option>
-                    {Object.entries(fogProfiles).map(([k, p]) => (
-                      <option key={k} value={k}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    <div className="min-w-[200px]">
+                      <div className="mb-1 text-[11px] font-medium text-[#697581]">
+                        Time-of-day fog
+                      </div>
+                      <select
+                        aria-label="Time of day fog simulation"
+                        value={activeFogProfile}
+                        onChange={(e) => handleSelectFogProfile(e.target.value)}
+                        disabled={busy}
+                        className="min-h-[46px] w-full rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
+                      >
+                        <option value="">Baseline schedule</option>
+                        {Object.entries(fogProfiles).map(([k, p]) => (
+                          <option key={k} value={k}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                <button
-                  onClick={() => setModalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E7E3DA] bg-white px-3.5 py-2 text-xs font-medium text-[#202C39] transition-colors hover:border-[#202C39]/40"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Track another train
-                </button>
-              </div>
+                    <button
+                      onClick={() => setModalOpen(true)}
+                      className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg border border-[#E7E3DA] bg-white px-3.5 py-2 text-xs font-medium text-[#202C39] transition-colors hover:border-[#202C39]/40"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Custom train
+                    </button>
+                  </div>
+                </section>
+              )}
 
               {/* Passenger Experience */}
               <VerdictPanel evaluation={data.evaluation} />
@@ -279,10 +318,7 @@ export default function App() {
         <AddJourneyModal
           open={modalOpen}
           onClose={() => setModalOpen(false)}
-          onCreated={(newId) => {
-            setActiveJourneyId(newId);
-            loadInitial(newId);
-          }}
+          onCreated={handleCustomCreated}
         />
       </div>
     </MotionConfig>

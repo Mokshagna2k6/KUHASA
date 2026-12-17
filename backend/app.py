@@ -52,6 +52,12 @@ class CreateJourneyInput(BaseModel):
     leg2_delay_mean: float = 0.0
 
 
+class PairEvaluateInput(BaseModel):
+    leg1_id: str
+    leg2_id: str
+    fog_profile: Optional[str] = None
+
+
 def _get_alerts(journey_id: str):
     if hasattr(_TABLE, "query_alerts"):
         return _TABLE.query_alerts(journey_id)
@@ -63,6 +69,70 @@ def _get_alerts(journey_id: str):
         Limit=20,
     )
     return plain(resp.get("Items", []))
+
+
+@app.get("/api/trains")
+def list_trains():
+    return {
+        "leg1_trains": seed.LEG1_TRAINS,
+        "leg2_trains": seed.LEG2_TRAINS,
+        "fog_profiles": seed.FOG_PROFILES,
+    }
+
+
+@app.post("/api/pair/evaluate")
+def evaluate_pair(body: PairEvaluateInput):
+    l1 = next((t for t in seed.LEG1_TRAINS if t["id"] == body.leg1_id), None)
+    l2 = next((t for t in seed.LEG2_TRAINS if t["id"] == body.leg2_id), None)
+    if not l1 or not l2:
+        raise HTTPException(status_code=404, detail="Train selection not found")
+    if l1["to_code"] != l2["from_code"]:
+        raise HTTPException(status_code=400, detail="Leg 2 must depart from Leg 1 arrival station")
+    if l2["dep_min"] <= l1["arr_min"]:
+        raise HTTPException(status_code=400, detail="Leg 2 departure must be after Leg 1 arrival")
+
+    d1, d2, a1, a2 = float(l1["delay"]), float(l2["delay"]), l1["age"], l2["age"]
+    if body.fog_profile and body.fog_profile in seed.FOG_PROFILES:
+        prof = seed.FOG_PROFILES[body.fog_profile]
+        d1 = round(d1 * prof["d1_mult"], 1)
+        d2 = round(d2 * prof["d2_mult"], 1)
+        a1 = a1 + prof["age_add"]
+
+    jid = f"pair-{l1['id']}-{l2['id']}"
+    now = time.time()
+    existing = _TABLE.get_item(Key={"PK": f"JOURNEY#{jid}", "SK": "META"}).get("Item", {})
+    item = {
+        "PK": f"JOURNEY#{jid}",
+        "SK": "META",
+        "journey_id": jid,
+        "title": f"{l1['from_name']} to {l2['to_name']} via {l1['to_name']}",
+        "origin_station": l1["from_code"],
+        "origin_name": l1["from_name"],
+        "transfer_station": l1["to_code"],
+        "transfer_name": l1["to_name"],
+        "destination_station": l2["to_code"],
+        "destination_name": l2["to_name"],
+        "leg1_train": f"{l1['train']} (simulated)",
+        "leg2_train": f"{l2['train']} (simulated)",
+        "leg1_arr_min": l1["arr_min"],
+        "leg2_dep_min": l2["dep_min"],
+        "min_transfer_mins": l2["min_buf"],
+        "passenger_buffer_mins": 0,
+        "leg1_delay_mean": d1,
+        "leg2_delay_mean": d2,
+        "leg1_update_ts": now - a1 * 60.0,
+        "leg2_update_ts": now - a2 * 60.0,
+        "last_status": existing.get("last_status", "NONE"),
+        "last_notified_status": existing.get("last_notified_status", "NONE"),
+    }
+    _TABLE.put_item(Item=dec(item))
+    result = evaluate(item, table=_TABLE, sns_client=_SNS)
+    return {
+        "journey": plain(ensure_seeded(_TABLE, jid)),
+        "evaluation": result,
+        "alerts": _get_alerts(jid),
+        "sns_log": getattr(_SNS, "messages", []),
+    }
 
 
 @app.get("/api/health")

@@ -376,3 +376,49 @@ FIXTURES = {
     "onward_delay": {"d1": 30, "d2": 25, "age1": 2, "age2": 2},
     "uncertain": {"d1": 30, "d2": 0, "age1": 75, "age2": 2},
 }
+
+# Realistic split-leg train catalogs for dependent Leg 1 -> Leg 2 selection
+LEG1_TRAINS = [
+    {"id": "l1-12559", "train": "12559 Shiv Ganga Exp", "from_code": "BSB", "from_name": "Varanasi Jn", "to_code": "CNB", "to_name": "Kanpur Central", "arr_min": 190, "delay": 10.0, "age": 2},
+    {"id": "l1-12003", "train": "12003 Shatabdi Link", "from_code": "LKO", "from_name": "Lucknow Charbagh", "to_code": "CNB", "to_name": "Kanpur Central", "arr_min": 210, "delay": 28.0, "age": 5},
+    {"id": "l1-12417", "train": "12417 Prayagraj Exp", "from_code": "PRYJ", "from_name": "Prayagraj Jn", "to_code": "CNB", "to_name": "Kanpur Central", "arr_min": 175, "delay": 42.0, "age": 8},
+    {"id": "l1-12561", "train": "12561 Swatantrata Senani", "from_code": "BSB", "from_name": "Varanasi Jn", "to_code": "CNB", "to_name": "Kanpur Central", "arr_min": 200, "delay": 34.0, "age": 48},
+    {"id": "l1-12309", "train": "12309 Rajendra Nagar Rajdhani", "from_code": "PNBE", "from_name": "Patna Jn", "to_code": "NDLS", "to_name": "New Delhi", "arr_min": 360, "delay": 55.0, "age": 12},
+    {"id": "l1-12451", "train": "12451 Shram Shakti Exp", "from_code": "CNB", "from_name": "Kanpur Central", "to_code": "NDLS", "to_code": "New Delhi", "arr_min": 360, "delay": 38.0, "age": 14},
+    {"id": "l1-12014", "train": "12014 Amritsar Shatabdi", "from_code": "ASR", "from_name": "Amritsar Jn", "to_code": "NDLS", "to_code": "New Delhi", "arr_min": 1350, "delay": 25.0, "age": 18},
+    {"id": "l1-12555", "train": "12555 Gorakhdham Exp", "from_code": "GKP", "from_name": "Gorakhpur Jn", "to_code": "LKO", "to_name": "Lucknow Charbagh", "arr_min": 290, "delay": 31.0, "age": 42},
+    {"id": "l1-12230", "train": "12230 Lucknow Mail", "from_code": "MB", "from_name": "Moradabad Jn", "to_code": "LKO", "to_name": "Lucknow Charbagh", "arr_min": 415, "delay": 34.0, "age": 10},
+    {"id": "l1-12311", "train": "12311 Netaji Express", "from_code": "DDU", "from_name": "Pt DD Upadhyaya Jn", "to_code": "UMB", "to_name": "Ambala Cantt", "arr_min": 410, "delay": 22.0, "age": 6},
+    {"id": "l1-11077", "train": "11077 Jhelum Express", "from_code": "AGC", "from_name": "Agra Cantt", "to_code": "UMB", "to_code": "Ambala Cantt", "arr_min": 150, "delay": 28.0, "age": 68},
+    {"id": "l1-12001", "train": "12001 Bhopal Shatabdi", "from_code": "VGLJ", "from_name": "Virangana Lakshmibai", "to_code": "AGC", "to_code": "Agra Cantt", "arr_min": 1150, "delay": 8.0, "age": 2},
+    {"id": "l1-12988", "train": "12988 Ajmer Sealdah Exp", "from_code": "JP", "from_name": "Jaipur Jn", "to_code": "AGC", "to_code": "Agra Cantt", "arr_min": 1080, "delay": 12.0, "age": 3},
+    {"id": "l1-15159", "train": "15159 Sarnath Express", "from_code": "BSB", "from_name": "Varanasi Jn", "to_code": "PRYJ", "to_name": "Prayagraj Jn", "arr_min": 960, "delay": 14.0, "age": 3},
+    {"id": "l1-12302", "train": "12302 Howrah Rajdhani", "from_code": "NDLS", "from_name": "New Delhi", "to_code": "PRYJ", "to_name": "Prayagraj Jn", "arr_min": 270, "delay": 36.0, "age": 7},
+]
+
+LEG2_TRAINS = [
+    # Departing CNB
+    {"id": "l2-12301", "train": "12301 Howrah Rajdhani", "from_code": "CNB", "from_name": "Kanpur Central", "to_code": "NDLS", "to_name": "New Delhi", "dep_min": 235, "delay": 0.0, "age": 2, "min_buf": 12},
+    {"id": "l2-12419", "train": "12419 Gomti Express", "from_code": "CNB", "from_name": "Kanpur Central", "to_code": "NDLS", "to_name": "New Delhi", "dep_min": 265, "delay": 4.0, "age": 3, "min_buf": 12},
+    {"id": "l2-14163", "train": "14163 Sangam Link", "from_code": "CNB", "from_name": "Kanpur Central", "to_code": "AGC", "to_name": "Agra Cantt", "dep_min": 215, "delay": 0.0, "age": 2, "min_buf": 12},
+    {"id": "l2-12180", "train": "12180 Agra Intercity", "from_code": "CNB", "from_name": "Kanpur Central", "to_code": "AGC", "to_name": "Agra Cantt", "dep_min": 250, "delay": 6.0, "age": 3, "min_buf": 12},
+    {"id": "l2-12033", "train": "12033 CNB NDLS Shatabdi", "from_code": "CNB", "from_name": "Kanpur Central", "to_code": "NDLS", "to_name": "New Delhi", "dep_min": 370, "delay": 0.0, "age": 2, "min_buf": 12},
+    # Departing NDLS
+    {"id": "l2-12011", "train": "12011 Kalka Shatabdi", "from_code": "NDLS", "from_name": "New Delhi", "to_code": "CDG", "to_name": "Chandigarh", "dep_min": 460, "delay": 0.0, "age": 3, "min_buf": 20},
+    {"id": "l2-12029", "train": "12029 Swarna Shatabdi", "from_code": "NDLS", "from_name": "New Delhi", "to_code": "ASR", "to_name": "Amritsar Jn", "dep_min": 440, "delay": 10.0, "age": 3, "min_buf": 20},
+    {"id": "l2-12452", "train": "12452 Shram Shakti Exp", "from_code": "NDLS", "from_name": "New Delhi", "to_code": "CNB", "to_name": "Kanpur Central", "dep_min": 1415, "delay": 0.0, "age": 2, "min_buf": 20},
+    {"id": "l2-12951", "train": "12951 Mumbai Rajdhani", "from_code": "NDLS", "from_name": "New Delhi", "to_code": "AGC", "to_name": "Agra Cantt", "dep_min": 1015, "delay": 0.0, "age": 2, "min_buf": 20},
+    # Departing LKO
+    {"id": "l2-19716", "train": "19716 Gomtinagar JP Exp", "from_code": "LKO", "from_name": "Lucknow Charbagh", "to_code": "JP", "to_name": "Jaipur Jn", "dep_min": 340, "delay": 2.0, "age": 4, "min_buf": 15},
+    {"id": "l2-12180-lko", "train": "12180 LKO AGC Intercity", "from_code": "LKO", "from_name": "Lucknow Charbagh", "to_code": "CNB", "to_name": "Kanpur Central", "dep_min": 475, "delay": 0.0, "age": 3, "min_buf": 15},
+    {"id": "l2-12004", "train": "12004 Swarna Shatabdi", "from_code": "LKO", "from_name": "Lucknow Charbagh", "to_code": "NDLS", "to_name": "New Delhi", "dep_min": 935, "delay": 5.0, "age": 2, "min_buf": 15},
+    # Departing UMB
+    {"id": "l2-12497", "train": "12497 Shane Punjab", "from_code": "UMB", "from_name": "Ambala Cantt", "to_code": "ASR", "to_name": "Amritsar Jn", "dep_min": 470, "delay": 5.0, "age": 4, "min_buf": 15},
+    {"id": "l2-14521", "train": "14521 Ambala Intercity", "from_code": "UMB", "from_name": "Ambala Cantt", "to_code": "CDG", "to_name": "Chandigarh", "dep_min": 205, "delay": 0.0, "age": 4, "min_buf": 15},
+    # Departing AGC
+    {"id": "l2-12279", "train": "12279 Taj Express", "from_code": "AGC", "from_name": "Agra Cantt", "to_code": "NDLS", "to_name": "New Delhi", "dep_min": 1205, "delay": 0.0, "age": 2, "min_buf": 12},
+    {"id": "l2-14864", "train": "14864 Marudhar Express", "from_code": "AGC", "from_name": "Agra Cantt", "to_code": "BSB", "to_name": "Varanasi Jn", "dep_min": 1140, "delay": 0.0, "age": 2, "min_buf": 15},
+    # Departing PRYJ
+    {"id": "l2-12403", "train": "12403 Prayagraj BKN Exp", "from_code": "PRYJ", "from_name": "Prayagraj Jn", "to_code": "AGC", "to_name": "Agra Cantt", "dep_min": 1020, "delay": 3.0, "age": 2, "min_buf": 15},
+    {"id": "l2-12562", "train": "12562 Swatantrata Senani", "from_code": "PRYJ", "from_name": "Prayagraj Jn", "to_code": "BSB", "to_name": "Varanasi Jn", "dep_min": 325, "delay": 18.0, "age": 4, "min_buf": 15},
+]
