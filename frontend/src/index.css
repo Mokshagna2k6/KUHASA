@@ -43,3 +43,15 @@ h1, h2, h3, .font-display {
   border: 1px solid #e7e3da;
   border-radius: 8px;
 }
+
+.rail-section {
+  background: #fff;
+  border: 1px solid #d8d1c4;
+  border-top: 3px solid #17382d;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(23, 56, 45, 0.035);
+}
+
+.rail-verdict {
+  background: linear-gradient(105deg, #fffdf8 0%, #fff 62%);
+}

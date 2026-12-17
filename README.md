@@ -13,6 +13,10 @@ Connection-Risk Intelligence for Two-Train Journeys in North Indian Winter Fog
 
 ## Quick Local Run
 
+### Submission demo
+
+See [DEMO.md](DEMO.md) for a truthful three-minute recording plan based on the `SAFE` and `PATCHY` backend fixtures.
+
 ### 1. Backend
 ```bash
 python3 -m venv .venv

@@ -50,6 +50,9 @@ export function RailwayRoute({ journey, evaluation }) {
           <p className="mt-2 text-sm text-[#C8D6CC]">
             Change at {journey.transfer_name || "Kanpur Central"} <span className="font-mono text-[#F1B98F]">({journey.transfer_station || "CNB"})</span>
           </p>
+          <p className="mt-2 font-mono text-[10px] tracking-wide text-[#AFC2B5]">
+            DEMONSTRATION DATA · TRAIN STATUS IS NOT LIVE
+          </p>
         </div>
         <div className="flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.06] px-3 py-2 font-mono text-[11px] text-[#E8E5D9]">
           <Clock3 className="h-3.5 w-3.5 text-[#E9A16E]" />

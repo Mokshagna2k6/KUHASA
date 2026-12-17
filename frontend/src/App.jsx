@@ -239,6 +239,7 @@ export default function App() {
                 />
               )}
 
+              <VerdictPanel evaluation={data.evaluation} />
               <RailwayRoute journey={data.journey} evaluation={data.evaluation} />
 
               {/* Split Leg 1 -> Leg 2 Train Selector + Time-of-Day Fog */}
@@ -246,8 +247,8 @@ export default function App() {
                 <section className="rounded-xl border border-[#D9D3C7] bg-[#EDE8DE] p-4 sm:p-5">
                   <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#D8D1C4] pb-3">
                     <div>
-                      <div className="font-mono text-[10px] font-bold tracking-[0.17em] text-[#9C4E36]">PLAN YOUR CONNECTION</div>
-                      <div className="mt-0.5 text-xs text-[#59665F]">Choose the inbound train, then its onward connection.</div>
+                      <div className="font-mono text-[10px] font-bold tracking-[0.17em] text-[#9C4E36]">CHOOSE YOUR TRAINS</div>
+                      <div className="mt-0.5 text-xs text-[#59665F]">The second train starts where the first one arrives.</div>
                     </div>
                     <div className="hidden items-center gap-1.5 font-mono text-[10px] tracking-wide text-[#59665F] sm:flex">
                       <span>LEG 01</span><span className="h-px w-7 bg-[#C65D3A]" /><span>TRANSFER</span><span className="h-px w-7 bg-[#C65D3A]" /><span>LEG 02</span>
@@ -255,7 +256,7 @@ export default function App() {
                   </div>
                   <div className="flex flex-wrap items-end gap-3">
                     <TrainSelect
-                      label="First train (Origin → Transfer hub)"
+                      label="Train 1 · to the transfer"
                       trains={leg1Trains}
                       selectedId={selectedLeg1Id}
                       onSelect={handleSelectLeg1}
@@ -265,7 +266,7 @@ export default function App() {
                     />
 
                     <TrainSelect
-                      label={`Onward train (from ${selectedLeg1?.to_code || "CNB"})`}
+                      label={`Train 2 · onward from ${selectedLeg1?.to_code || "CNB"}`}
                       trains={availableLeg2}
                       selectedId={selectedLeg2Id}
                       onSelect={handleSelectLeg2}
@@ -276,7 +277,7 @@ export default function App() {
 
                     <div className="min-w-[200px]">
                       <div className="mb-1 text-[11px] font-medium text-[#697581]">
-                        Time-of-day fog
+                        Fog conditions (simulation)
                       </div>
                       <select
                         aria-label="Time of day fog simulation"
@@ -306,22 +307,20 @@ export default function App() {
               )}
 
               {/* Passenger Experience */}
-              <VerdictPanel evaluation={data.evaluation} />
               <RiskEvidence journey={data.journey} evaluation={data.evaluation} />
               <AlternativeCard journey={data.journey} evaluation={data.evaluation} />
               <NotificationList alerts={data.alerts || []} snsLog={data.sns_log || []} />
               <HowItWorks
                 evaluation={data.evaluation}
                 healthMode={healthMode}
-                defaultOpen={isDemo}
+                defaultOpen={false}
               />
             </>
           ) : null}
 
-          <footer className="border-t border-[#E7E3DA] pt-6 text-xs leading-relaxed text-[#697581]">
-            Timetables, delays, and fallback services are seeded demonstration fixtures. No live
-            IRCTC, NTES, or IMD feed is used and no seat availability is implied. Cedar enforces
-            deterministic policy; Amazon Bedrock explains calculated facts only.
+          <footer className="border-t border-[#D8D1C4] pt-6 text-xs leading-relaxed text-[#69736B]">
+            Timetables and train status are demonstration data. KUHASA does not use a live train
+            feed and does not show seat availability.
           </footer>
         </main>
 

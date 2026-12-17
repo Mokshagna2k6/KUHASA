@@ -68,7 +68,7 @@ export function Header({ status, isDemo, onToggleDemo, onJumpSection }) {
         <div className="flex items-center gap-3">
           <div className="hidden items-center gap-2 rounded-md border border-white/20 bg-white/5 px-3 py-2 text-xs text-white sm:flex">
             <span className={`h-2.5 w-2.5 rounded-full ring-4 ring-white/10 ${STATUS_DOT[status] || STATUS_DOT.UNCERTAIN}`} />
-            <span className="font-mono text-[10px] font-semibold tracking-[0.12em]">SIGNAL {status}</span>
+            <span className="font-mono text-[10px] font-semibold tracking-[0.12em]">DEMO SIGNAL · {status}</span>
           </div>
 
           <button

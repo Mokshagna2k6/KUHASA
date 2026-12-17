@@ -129,19 +129,21 @@ export function HowItWorks({ evaluation, healthMode, defaultOpen = false }) {
   const status = evaluation?.status || "UNCERTAIN";
 
   return (
-    <section id="how-it-works" className="editorial-card overflow-hidden">
+    <section id="how-it-works" className="rail-section overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
         className="flex min-h-[56px] w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-[#F6F4EF]/60 sm:px-8"
         aria-expanded={open}
       >
         <div>
-          <h2 className="font-display text-lg font-semibold text-[#202C39]">
-            How KUHASA works
+          <div className="mb-1 font-mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">
+            TECHNICAL NOTES
+          </div>
+          <h2 className="font-display text-lg font-semibold text-[#17382D]">
+            How KUHASA checks a connection
           </h2>
-          <p className="mt-0.5 text-xs text-[#697581]">
-            Risk intelligence model, deterministic Cedar policy evaluation, and Bedrock
-            explanation
+          <p className="mt-0.5 text-xs text-[#59665F]">
+            How delay, update age, safety rules, and AWS services fit together.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697581]">

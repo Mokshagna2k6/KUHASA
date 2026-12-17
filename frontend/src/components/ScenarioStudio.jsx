@@ -88,16 +88,15 @@ export function ScenarioStudio({
   return (
     <div className="space-y-6">
       {/* Studio Header + Run Sweep */}
-      <section className="editorial-card p-6 sm:p-8">
+      <section className="rail-section p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E3DA] pb-5">
           <div>
-            <div className="mono text-xs text-[#C65D3A]">Judge Mode • /demo</div>
-            <h1 className="font-display mt-1 text-2xl font-semibold text-[#202C39]">
+            <div className="mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">SCENARIO CONTROL · /DEMO</div>
+            <h1 className="font-display mt-1 text-2xl font-semibold text-[#17382D]">
               Scenario Studio
             </h1>
-            <p className="mt-1 text-sm text-[#697581]">
-              Select a backend fixture or run a live evaluation sweep. All passenger panels below
-              reflect the live API response.
+            <p className="mt-1 max-w-2xl text-sm text-[#59665F]">
+              Change the conditions and watch the route, connection advice, and safety checks update from the backend result.
             </p>
           </div>
 
@@ -105,7 +104,7 @@ export function ScenarioStudio({
             <button
               onClick={onRunSweep}
               disabled={busy || sweepState.status === "loading"}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#202C39] px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#2d3d4f] disabled:opacity-60"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-md bg-[#17382D] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#285344] disabled:opacity-60"
             >
               <Play className="h-3.5 w-3.5" />
               {sweepState.status === "loading" ? "Running Sweep…" : "Run Sweep"}
@@ -133,12 +132,12 @@ export function ScenarioStudio({
                 disabled={busy}
                 className={`min-h-[56px] rounded-lg border p-4 text-left transition-colors ${
                   active
-                    ? "border-[#C65D3A] bg-[#F6F4EF]"
-                    : "border-[#E7E3DA] bg-white hover:border-[#202C39]/40"
+                    ? "border-[#17382D] bg-[#17382D] text-white"
+                    : "border-[#D8D1C4] bg-[#F8F6F0] hover:border-[#C65D3A]"
                 }`}
               >
-                <div className="mono text-xs font-semibold text-[#202C39]">{f.title}</div>
-                <div className="mt-1 text-xs text-[#697581]">{f.summary}</div>
+                <div className={`mono text-xs font-semibold ${active ? "text-[#F1B98F]" : "text-[#17382D]"}`}>{f.title}</div>
+                <div className={`mt-1 text-xs ${active ? "text-[#D6E0D8]" : "text-[#697581]"}`}>{f.summary}</div>
               </button>
             );
           })}
@@ -147,7 +146,7 @@ export function ScenarioStudio({
 
       {/* Decision Trace + Technical JSON Inspector */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="editorial-card p-6">
+        <section className="rail-section p-5 sm:p-6">
           <h2 className="font-display text-base font-semibold text-[#202C39]">
             Decision execution trace
           </h2>
@@ -161,7 +160,7 @@ export function ScenarioStudio({
           </ol>
         </section>
 
-        <section className="editorial-card p-6">
+        <section className="rail-section p-5 sm:p-6">
           <button
             onClick={() => setJsonOpen(!jsonOpen)}
             className="flex min-h-[48px] w-full items-center justify-between text-left"
