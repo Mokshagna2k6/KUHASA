@@ -6,7 +6,9 @@ export function FallbackCard({ journey, evaluation, snsLog }) {
   const status = evaluation?.status || "UNCERTAIN";
   const fallback = evaluation?.fallback;
   const totalBuf = (journey.min_transfer_mins ?? 12) + (journey.passenger_buffer_mins || 0);
-  const snsSent = evaluation?.sns_dispatched || (snsLog && snsLog.length > 0);
+  const snsSent =
+    (status === "ALERT" || status === "UNCERTAIN") &&
+    (evaluation?.sns_dispatched || (snsLog && snsLog.length > 0));
 
   return (
     <section className="glass-card flex flex-col justify-between p-5">
