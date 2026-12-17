@@ -72,7 +72,7 @@ def health():
 
 @app.get("/api/journeys")
 def list_journeys():
-    ids = ["demo-1", "demo-2", "demo-3"]
+    ids = [seed.JOURNEY["journey_id"], *[j["journey_id"] for j in seed.EXTRA_JOURNEYS]]
     if hasattr(_TABLE, "items"):
         for k in _TABLE.items.keys():
             if k.startswith("JOURNEY#") and k.endswith("||META"):
@@ -87,7 +87,11 @@ def list_journeys():
             ev = evaluate(item, table=_TABLE, sns_client=_SNS)
             item = ensure_seeded(_TABLE, jid)
         summaries.append({"journey": plain(item), "evaluation": ev})
-    return {"journeys": summaries, "services": seed.SERVICES}
+    return {
+        "journeys": summaries,
+        "services": seed.SERVICES,
+        "fog_profiles": seed.FOG_PROFILES,
+    }
 
 
 @app.post("/api/journeys")
@@ -223,6 +227,37 @@ def apply_fixture(journey_id: str, fixture_name: str):
     result = evaluate(item, table=_TABLE, sns_client=_SNS)
     return {
         "fixture": fixture_name,
+        "journey": plain(ensure_seeded(_TABLE, journey_id)),
+        "evaluation": result,
+        "alerts": _get_alerts(journey_id),
+        "sns_log": getattr(_SNS, "messages", []),
+    }
+
+
+@app.post("/api/journey/{journey_id}/fog/{profile_key}")
+def apply_fog_profile(journey_id: str, profile_key: str):
+    if profile_key not in seed.FOG_PROFILES:
+        raise HTTPException(status_code=404, detail=f"Unknown fog profile: {profile_key}")
+    prof = seed.FOG_PROFILES[profile_key]
+    templates = {j["journey_id"]: j for j in [seed.JOURNEY, *seed.EXTRA_JOURNEYS]}
+    base = templates.get(journey_id)
+    item = ensure_seeded(_TABLE, journey_id)
+
+    base_d1 = float(base["leg1_delay_mean"]) if base else float(item.get("leg1_delay_mean", 15.0))
+    base_d2 = float(base["leg2_delay_mean"]) if base else float(item.get("leg2_delay_mean", 0.0))
+    base_a1 = base.get("age1_default", 4) if base else 4
+    base_a2 = base.get("age2_default", 3) if base else 3
+
+    now = time.time()
+    item["leg1_delay_mean"] = round(base_d1 * prof["d1_mult"], 1)
+    item["leg2_delay_mean"] = round(base_d2 * prof["d2_mult"], 1)
+    item["leg1_update_ts"] = now - (base_a1 + prof["age_add"]) * 60.0
+    item["leg2_update_ts"] = now - base_a2 * 60.0
+    _TABLE.put_item(Item=dec(item))
+
+    result = evaluate(item, table=_TABLE, sns_client=_SNS)
+    return {
+        "fog_profile": profile_key,
         "journey": plain(ensure_seeded(_TABLE, journey_id)),
         "evaluation": result,
         "alerts": _get_alerts(journey_id),

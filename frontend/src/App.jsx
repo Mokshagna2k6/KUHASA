@@ -27,6 +27,9 @@ export default function App() {
   );
   const [activeJourneyId, setActiveJourneyId] = useState("demo-1");
   const [journeysList, setJourneysList] = useState([]);
+  const [fogProfiles, setFogProfiles] = useState({});
+  const [activeFogProfile, setActiveFogProfile] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [modalOpen, setModalOpen] = useState(false);
   const [data, setData] = useState(null);
   const [healthMode, setHealthMode] = useState("local");
@@ -66,6 +69,7 @@ export default function App() {
       if (listRes.ok) {
         const lJson = await listRes.json();
         setJourneysList(lJson.journeys || []);
+        setFogProfiles(lJson.fog_profiles || {});
       }
       if (hRes.ok) {
         const hJson = await hRes.json();
@@ -111,6 +115,30 @@ export default function App() {
       });
     } catch (err) {
       setSweepState({ status: "error", message: err.message });
+    }
+  }
+
+  async function handleSelectFogProfile(profileKey) {
+    setActiveFogProfile(profileKey);
+    if (!profileKey) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/journey/${activeJourneyId}/fog/${profileKey}`, {
+        method: "POST",
+      });
+      if (!res.ok) throw new Error(`Fog profile failed (${res.status})`);
+      const json = await res.json();
+      setData((prev) => ({ ...prev, ...json }));
+      const listRes = await fetch("/api/journeys");
+      if (listRes.ok) {
+        const lJson = await listRes.json();
+        setJourneysList(lJson.journeys || []);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -164,35 +192,63 @@ export default function App() {
                 />
               )}
 
-              {/* Restrained Corridor Switcher */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  {journeysList.map(({ journey: j, evaluation: ev }) => {
-                    const active = j.journey_id === activeJourneyId;
-                    return (
-                      <button
-                        key={j.journey_id}
-                        onClick={() => setActiveJourneyId(j.journey_id)}
-                        className={`min-h-[42px] rounded-lg border px-3.5 py-2 text-left text-xs transition-colors ${
-                          active
-                            ? "border-[#C65D3A] bg-white font-medium text-[#202C39]"
-                            : "border-[#E7E3DA] bg-[#FFFFFF]/70 text-[#697581] hover:border-[#202C39]/35 hover:text-[#202C39]"
-                        }`}
-                      >
-                        <span className="mono font-medium">
-                          {j.origin_station} → {j.transfer_station} → {j.destination_station}
-                        </span>
-                        <span className="ml-2 text-[11px] text-[#697581]">
-                          ({ev?.status || "—"})
-                        </span>
-                      </button>
-                    );
-                  })}
+              {/* Restrained Corridor & Time-of-Day Fog Bar */}
+              <div className="editorial-card flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    aria-label="Select route"
+                    value={activeJourneyId}
+                    onChange={(e) => {
+                      setActiveFogProfile("");
+                      setActiveJourneyId(e.target.value);
+                    }}
+                    className="min-h-[44px] max-w-[360px] rounded-lg border border-[#E7E3DA] bg-[#F6F4EF] px-3 py-2 text-xs font-medium text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
+                  >
+                    {journeysList
+                      .filter(
+                        ({ evaluation: ev }) =>
+                          statusFilter === "ALL" || ev?.status === statusFilter
+                      )
+                      .map(({ journey: j, evaluation: ev }) => (
+                        <option key={j.journey_id} value={j.journey_id}>
+                          {j.origin_station} → {j.transfer_station} → {j.destination_station} •{" "}
+                          {j.title} ({ev?.status || "—"})
+                        </option>
+                      ))}
+                  </select>
+
+                  <select
+                    aria-label="Filter by status"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="min-h-[44px] rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#697581] focus:border-[#C65D3A] focus:outline-none"
+                  >
+                    <option value="ALL">All routes ({journeysList.length})</option>
+                    <option value="SAFE">SAFE</option>
+                    <option value="WATCH">WATCH</option>
+                    <option value="ALERT">ALERT</option>
+                    <option value="UNCERTAIN">UNCERTAIN</option>
+                  </select>
+
+                  <select
+                    aria-label="Time of day fog simulation"
+                    value={activeFogProfile}
+                    onChange={(e) => handleSelectFogProfile(e.target.value)}
+                    disabled={busy}
+                    className="min-h-[44px] rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
+                  >
+                    <option value="">Time-of-day fog: Default</option>
+                    {Object.entries(fogProfiles).map(([k, p]) => (
+                      <option key={k} value={k}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <button
                   onClick={() => setModalOpen(true)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#E7E3DA] bg-white px-3.5 py-2 text-xs font-medium text-[#202C39] transition-colors hover:border-[#202C39]/40"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E7E3DA] bg-white px-3.5 py-2 text-xs font-medium text-[#202C39] transition-colors hover:border-[#202C39]/40"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Track another train

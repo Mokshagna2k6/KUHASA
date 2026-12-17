@@ -15,9 +15,11 @@ def pick_fallback(journey, risk):
     """Select earliest eligible seeded service >= scheduled_leg1_arrival + p90_leg1_delay + buffer."""
     buf = journey["min_transfer_mins"] + journey.get("passenger_buffer_mins", 0)
     earliest_dep = journey["leg1_arr_min"] + risk["p90_leg1_delay_mins"] + buf
+    hub = journey.get("transfer_station", "CNB")
+    pool = seed.HUB_SERVICES.get(hub, seed.SERVICES)
     eligible = [
         s
-        for s in seed.SERVICES
+        for s in pool
         if s["dep_min"] != journey["leg2_dep_min"] and s["dep_min"] >= earliest_dep
     ]
     if not eligible:
@@ -41,7 +43,10 @@ def ensure_seeded(table, journey_id="demo-1"):
         f = seed.FIXTURES["safe"]
         d1, d2, a1, a2 = float(f["d1"]), float(f["d2"]), f["age1"], f["age2"]
     else:
-        d1, d2, a1, a2 = float(base["leg1_delay_mean"]), float(base["leg2_delay_mean"]), 4, 3
+        d1 = float(base["leg1_delay_mean"])
+        d2 = float(base["leg2_delay_mean"])
+        a1 = base.get("age1_default", 4)
+        a2 = base.get("age2_default", 3)
     item = {
         "PK": f"JOURNEY#{journey_id}",
         "SK": "META",
