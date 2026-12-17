@@ -206,7 +206,7 @@ export default function App() {
           onJumpSection={jumpToSection}
         />
 
-        <main className="mx-auto max-w-[1200px] space-y-6 px-5 py-8 sm:px-8 sm:py-10">
+        <main className="mx-auto max-w-[1320px] space-y-6 px-4 py-6 sm:px-8 sm:py-9">
           {error && (
             <div className="editorial-card border-l-4 border-l-[#B84038] p-5">
               <div className="font-display text-sm font-semibold text-[#B84038]">
@@ -239,9 +239,20 @@ export default function App() {
                 />
               )}
 
+              <RailwayRoute journey={data.journey} evaluation={data.evaluation} />
+
               {/* Split Leg 1 -> Leg 2 Train Selector + Time-of-Day Fog */}
               {!isDemo && leg1Trains.length > 0 && (
-                <section className="editorial-card p-4 sm:p-5">
+                <section className="rounded-xl border border-[#D9D3C7] bg-[#EDE8DE] p-4 sm:p-5">
+                  <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#D8D1C4] pb-3">
+                    <div>
+                      <div className="font-mono text-[10px] font-bold tracking-[0.17em] text-[#9C4E36]">PLAN YOUR CONNECTION</div>
+                      <div className="mt-0.5 text-xs text-[#59665F]">Choose the inbound train, then its onward connection.</div>
+                    </div>
+                    <div className="hidden items-center gap-1.5 font-mono text-[10px] tracking-wide text-[#59665F] sm:flex">
+                      <span>LEG 01</span><span className="h-px w-7 bg-[#C65D3A]" /><span>TRANSFER</span><span className="h-px w-7 bg-[#C65D3A]" /><span>LEG 02</span>
+                    </div>
+                  </div>
                   <div className="flex flex-wrap items-end gap-3">
                     <TrainSelect
                       label="First train (Origin → Transfer hub)"
@@ -296,7 +307,6 @@ export default function App() {
 
               {/* Passenger Experience */}
               <VerdictPanel evaluation={data.evaluation} />
-              <RailwayRoute journey={data.journey} evaluation={data.evaluation} />
               <RiskEvidence journey={data.journey} evaluation={data.evaluation} />
               <AlternativeCard journey={data.journey} evaluation={data.evaluation} />
               <NotificationList alerts={data.alerts || []} snsLog={data.sns_log || []} />

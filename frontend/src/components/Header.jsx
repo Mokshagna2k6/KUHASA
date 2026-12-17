@@ -9,7 +9,7 @@ const STATUS_DOT = {
 
 export function Header({ status, isDemo, onToggleDemo, onJumpSection }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E7E3DA] bg-[#F6F4EF]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[#28483E] bg-[#142D26] text-white shadow-[0_8px_30px_rgba(20,45,38,0.12)]">
       <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
         {/* Brand Identity */}
         <a
@@ -18,70 +18,65 @@ export function Header({ status, isDemo, onToggleDemo, onJumpSection }) {
             e.preventDefault();
             if (isDemo) onToggleDemo(false);
           }}
-          className="flex items-center gap-3 text-[#202C39]"
+          className="flex items-center gap-3 text-white"
         >
           <svg
-            width="28"
-            height="28"
-            viewBox="0 0 28 28"
+            width="42"
+            height="42"
+            viewBox="0 0 42 42"
             fill="none"
             aria-hidden="true"
             className="shrink-0"
           >
-            <rect x="1" y="1" width="26" height="26" rx="6" fill="#FFFFFF" stroke="#E7E3DA" />
-            <path
-              d="M7 18.5C9.5 18.5 11 14 14 14C17 14 18.5 9.5 21 9.5"
-              stroke="#C65D3A"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-            <circle cx="7" cy="18.5" r="2" fill="#202C39" />
-            <circle cx="14" cy="14" r="2.2" fill="#C65D3A" />
-            <circle cx="21" cy="9.5" r="2" fill="#202C39" />
+            <rect x="1" y="1" width="40" height="40" rx="11" fill="#F3EBDD" />
+            <path d="M10 30V13h22v17M14 34l4-4m10 4-4-4" stroke="#17382D" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M13 19h16M13 24h16" stroke="#C65D3A" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="16" cy="27" r="1.5" fill="#17382D" />
+            <circle cx="26" cy="27" r="1.5" fill="#17382D" />
           </svg>
           <div>
-            <div className="font-display text-[15px] font-semibold tracking-tight text-[#202C39]">
+            <div className="font-display text-[16px] font-bold tracking-[0.13em] text-[#FFFDF8]">
               KUHASA
             </div>
-            <div className="text-[11px] text-[#697581]">Winter Journey Intelligence</div>
+            <div className="text-[11px] tracking-wide text-[#BDD0C4]">WINTER RAIL INTELLIGENCE</div>
           </div>
         </a>
 
         {/* Navigation Links */}
-        <nav className="hidden items-center gap-6 text-[13px] font-medium text-[#697581] md:flex">
+        <nav className="hidden items-center gap-7 text-[13px] font-medium text-[#D6E0D8] md:flex">
           {!isDemo ? (
             <>
               <button
                 onClick={() => onJumpSection("journey-hero")}
-                className="transition-colors hover:text-[#202C39]"
+                className="transition-colors hover:text-white"
               >
                 My Journey
               </button>
               <button
                 onClick={() => onJumpSection("how-it-works")}
-                className="transition-colors hover:text-[#202C39]"
+                className="transition-colors hover:text-white"
               >
                 How It Works
               </button>
             </>
           ) : (
-            <span className="font-mono text-xs text-[#C65D3A]">Scenario Studio (/demo)</span>
+            <span className="font-mono text-xs text-[#F2B26A]">SCENARIO STUDIO / DEMO</span>
           )}
         </nav>
 
         {/* Right Controls: Connection Status & Mode Switch */}
         <div className="flex items-center gap-3">
-          <div className="hidden items-center gap-2 rounded-full border border-[#E7E3DA] bg-white px-3 py-1.5 text-xs text-[#202C39] sm:flex">
-            <span className={`h-2 w-2 rounded-full ${STATUS_DOT[status] || STATUS_DOT.UNCERTAIN}`} />
-            <span className="font-mono text-[11px] font-medium">{status}</span>
+          <div className="hidden items-center gap-2 rounded-md border border-white/20 bg-white/5 px-3 py-2 text-xs text-white sm:flex">
+            <span className={`h-2.5 w-2.5 rounded-full ring-4 ring-white/10 ${STATUS_DOT[status] || STATUS_DOT.UNCERTAIN}`} />
+            <span className="font-mono text-[10px] font-semibold tracking-[0.12em]">SIGNAL {status}</span>
           </div>
 
           <button
             onClick={() => onToggleDemo(!isDemo)}
             className={`min-h-[40px] rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
               isDemo
-                ? "border-[#202C39] bg-[#202C39] text-white"
-                : "border-[#E7E3DA] bg-white text-[#202C39] hover:border-[#202C39]/40"
+                ? "border-[#F3EBDD] bg-[#F3EBDD] text-[#17382D]"
+                : "border-white/25 bg-transparent text-white hover:border-white/60 hover:bg-white/5"
             }`}
           >
             {isDemo ? "Passenger View" : "Demo Mode"}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, Search, TrainFront } from "lucide-react";
 import { formatMinsToClock } from "../utils/format.js";
 
 export function TrainSelect({
@@ -40,8 +40,10 @@ export function TrainSelect({
   });
 
   return (
-    <div ref={containerRef} className="relative flex-1 min-w-[230px]">
-      <div className="mb-1 text-[11px] font-medium text-[#697581]">{label}</div>
+    <div ref={containerRef} className="relative min-w-[230px] flex-1">
+      <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.09em] text-[#59665F]">
+        <TrainFront className="h-3.5 w-3.5 text-[#C65D3A]" /> {label}
+      </div>
       <button
         type="button"
         disabled={disabled || trains.length === 0}
@@ -49,12 +51,12 @@ export function TrainSelect({
           setQuery("");
           setOpen((v) => !v);
         }}
-        className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-lg border border-[#E7E3DA] bg-[#F6F4EF] px-3 py-2 text-left text-xs text-[#202C39] transition-colors hover:border-[#202C39]/40 disabled:opacity-50"
+        className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-md border border-[#D7D0C4] bg-[#FFFDF8] px-3 py-2 text-left text-xs text-[#17382D] transition-colors hover:border-[#C65D3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C65D3A]/40 disabled:opacity-50"
       >
         {selected ? (
           <div className="min-w-0">
-            <div className="truncate font-medium text-[#202C39]">{selected.train}</div>
-            <div className="mono text-[11px] text-[#697581]">
+            <div className="truncate font-semibold text-[#17382D]">{selected.train}</div>
+            <div className="mono mt-0.5 text-[10px] text-[#69736B]">
               {selected.from_code} → {selected.to_code} • {timeLabel}{" "}
               {formatMinsToClock(selected[timeField])}
             </div>
@@ -66,22 +68,22 @@ export function TrainSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-40 mt-1.5 overflow-hidden rounded-lg border border-[#E7E3DA] bg-white shadow-lg">
+        <div className="absolute left-0 right-0 z-40 mt-1.5 overflow-hidden rounded-md border border-[#D7D0C4] bg-[#FFFDF8] shadow-[0_16px_36px_rgba(23,56,45,0.2)]">
           {/* Pinned Search Input */}
-          <div className="flex items-center gap-2 border-b border-[#E7E3DA] bg-[#F6F4EF]/60 px-3 py-2">
-            <Search className="h-3.5 w-3.5 shrink-0 text-[#697581]" />
+          <div className="flex items-center gap-2 border-b border-[#28483E] bg-[#17382D] px-3 py-2.5">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[#F1B98F]" />
             <input
               type="text"
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search train or station…"
-              className="w-full bg-transparent text-xs text-[#202C39] placeholder-[#697581] focus:outline-none"
+              className="w-full bg-transparent text-xs text-white placeholder-[#BDCCC1] focus:outline-none"
             />
           </div>
 
           {/* Scrollable List (~5 items visible, scroll for rest) */}
-          <div className="max-h-[245px] divide-y divide-[#E7E3DA]/60 overflow-y-auto">
+          <div className="max-h-[260px] divide-y divide-[#E7E3DA] overflow-y-auto">
             {filtered.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-[#697581]">
                 No matching trains
@@ -98,12 +100,12 @@ export function TrainSelect({
                       setOpen(false);
                     }}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors ${
-                      isSel ? "bg-[#F6F4EF] font-medium" : "hover:bg-[#F6F4EF]/60"
+                      isSel ? "bg-[#F3EBDD] font-medium" : "hover:bg-[#F3EBDD]/70"
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-[#202C39]">{t.train}</div>
-                      <div className="mono text-[11px] text-[#697581]">
+                      <div className="truncate font-medium text-[#17382D]">{t.train}</div>
+                      <div className="mono mt-0.5 text-[10px] text-[#69736B]">
                         {t.from_code} ({t.from_name}) → {t.to_code} ({t.to_name})
                       </div>
                     </div>
