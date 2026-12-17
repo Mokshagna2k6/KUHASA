@@ -4,12 +4,19 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "monospace"],
+        display: ['"Manrope"', "Inter", "system-ui", "sans-serif"],
+        sans: ['"Inter"', "system-ui", "sans-serif"],
+        mono: ['"IBM Plex Mono"', "ui-monospace", "SFMono-Regular", "monospace"],
       },
       colors: {
-        midnight: "#090A0F",
-        slatecard: "#11131C",
+        ivory: "#F6F4EF",
+        ink: "#202C39",
+        muted: "#697581",
+        terracotta: "#C65D3A",
+        divider: "#E7E3DA",
+        safe: "#26765A",
+        watch: "#D59A35",
+        alert: "#B84038",
       },
     },
   },
