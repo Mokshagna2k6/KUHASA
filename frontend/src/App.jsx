@@ -1,14 +1,6 @@
 import React, { useEffect, useState } from "react";
-import {
-  Activity,
-  Compass,
-  FlaskConical,
-  Plus,
-  Radio,
-  Server,
-  ShieldCheck,
-  Train,
-} from "lucide-react";
+import { Clock, Plus, Shield, User } from "lucide-react";
+import { DemoHarnessToolbar } from "./components/DemoHarnessToolbar.jsx";
 import { TrackJourneyModal } from "./components/TrackJourneyModal.jsx";
 import { ArchitectureView } from "./views/ArchitectureView.jsx";
 import { AuditView } from "./views/AuditView.jsx";
@@ -16,12 +8,12 @@ import { CorridorsView } from "./views/CorridorsView.jsx";
 import { MonitorView } from "./views/MonitorView.jsx";
 import { ScenarioLabView } from "./views/ScenarioLabView.jsx";
 
-const NAV_ITEMS = [
-  { id: "monitor", label: "Live Monitor", icon: Activity },
-  { id: "corridors", label: "Corridors & Fallbacks", icon: Compass },
-  { id: "audit", label: "Cedar Policy & Audit", icon: ShieldCheck },
-  { id: "lab", label: "Scenario Lab", icon: FlaskConical },
-  { id: "arch", label: "Architecture", icon: Server },
+const NAV_TABS = [
+  { id: "monitor", label: "3 AM Glance" },
+  { id: "corridors", label: "Corridors & Fallbacks" },
+  { id: "audit", label: "Cedar Audit" },
+  { id: "lab", label: "Scenario Lab" },
+  { id: "arch", label: "Architecture" },
 ];
 
 export default function App() {
@@ -98,7 +90,7 @@ export default function App() {
     }
   }
 
-  async function handleReEvaluate() {
+  async function handleSweep() {
     setBusy(true);
     try {
       const res = await fetch(`/api/journey/${activeJourneyId}/evaluate`, { method: "POST" });
@@ -165,113 +157,94 @@ export default function App() {
     }
   }
 
-  const status = data?.evaluation?.status || "UNCERTAIN";
-
   return (
-    <div className="app-layout">
-      {/* Left Navigation Sidebar */}
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <div className="brand-mark">
-            <Train size={19} />
-          </div>
-          <div>
-            <div className="brand-title">KUHASA</div>
-            <div className="brand-sub">Fog Shield v2</div>
-          </div>
-        </div>
-
-        <nav className="nav-list">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                className={`nav-item ${tab === item.id ? "active" : ""}`}
-                onClick={() => setTab(item.id)}
-              >
-                <Icon size={16} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar-footer">
-          <div className="pill pill-sim" style={{ width: "100%", justifyContent: "center" }}>
-            <Radio size={12} /> Simulated Telemetry
-          </div>
-          <div className="sidebar-note">
-            No live IRCTC/NTES/IMD feed. Cedar enforces policy; Bedrock explains only.
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="content-area">
-        <header className="content-header">
-          <div className="header-left">
-            <h1 className="page-title">
-              {NAV_ITEMS.find((n) => n.id === tab)?.label}
-            </h1>
-            <span className={`status-pill pill-${status}`}>{status}</span>
+    <div className="min-h-screen pb-24">
+      {/* Tactical Top Header */}
+      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#05070B]/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-[#0E131F] text-sky-400">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-100 sm:text-base">
+                <span>KUHASA // FOG SHIELD</span>
+              </div>
+              <div className="hidden items-center gap-2 font-mono text-[11px] text-slate-400 sm:flex">
+                <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Simulated Engine Active
+                </span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3 w-3" /> 03:14 AM IST
+                </span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <User className="h-3 w-3" /> Asha
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="header-actions">
+          {/* Navigation Tabs + Corridor Picker */}
+          <div className="flex flex-wrap items-center gap-2">
+            <nav className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0E131F] p-1">
+              {NAV_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    tab === t.id
+                      ? "bg-sky-500/20 text-sky-300"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+
             <select
-              className="corridor-select"
+              className="max-w-[230px] rounded-lg border border-slate-800 bg-[#0E131F] px-2.5 py-1.5 font-mono text-xs text-slate-200"
               value={activeJourneyId}
               onChange={(e) => setActiveJourneyId(e.target.value)}
-              aria-label="Select Journey"
+              aria-label="Select Corridor"
             >
               {journeysList.length > 0 ? (
                 journeysList.map(({ journey }) => (
                   <option key={journey.journey_id} value={journey.journey_id}>
                     {journey.origin_station} → {journey.transfer_station} →{" "}
-                    {journey.destination_station} ({journey.title})
+                    {journey.destination_station}
                   </option>
                 ))
               ) : (
-                <option value="demo-1">BSB → CNB → NDLS (Varanasi to Delhi)</option>
+                <option value="demo-1">BSB → CNB → NDLS</option>
               )}
             </select>
+
             <button className="btn-sm" onClick={() => setModalOpen(true)}>
-              <Plus size={13} /> Track Journey
+              <Plus className="h-3.5 w-3.5" /> Track
             </button>
           </div>
-        </header>
-
-        {/* Mobile Nav Strip */}
-        <div className="mobile-nav">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              className={`mobile-nav-btn ${tab === item.id ? "active" : ""}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
         </div>
+      </header>
 
+      {/* Main Content */}
+      <main className="mx-auto max-w-6xl px-4 pt-5">
         {error && (
-          <div className="verdict-banner ALERT" style={{ marginBottom: 16 }}>
+          <div className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
             <strong>API Connection Error:</strong> {error}
           </div>
         )}
 
         {loading && !data ? (
-          <div className="card">Loading KUHASA Fog Shield telemetry…</div>
+          <div className="glass-card p-6 text-sm text-slate-300">
+            Loading KUHASA Fog Shield telemetry…
+          </div>
         ) : (
-          <main>
-            {tab === "monitor" && (
-              <MonitorView
-                data={data}
-                onRefresh={handleReEvaluate}
-                busy={busy}
-                onGoLab={() => setTab("lab")}
-              />
-            )}
+          <>
+            {tab === "monitor" && <MonitorView data={data} />}
             {tab === "corridors" && (
               <CorridorsView
                 journeys={journeysList}
@@ -293,18 +266,24 @@ export default function App() {
                 setSim={setSim}
                 onFixture={handleFixture}
                 onSimulate={() => handleSimulate()}
-                onSimulateNull={() =>
-                  handleSimulate({ ...sim, age1: null })
-                }
+                onSimulateNull={() => handleSimulate({ ...sim, age1: null })}
                 onReset={handleReset}
                 busy={busy}
                 onGoMonitor={() => setTab("monitor")}
               />
             )}
             {tab === "arch" && <ArchitectureView />}
-          </main>
+          </>
         )}
-      </div>
+      </main>
+
+      {/* Sticky Bottom Demo Scenario Control Deck */}
+      <DemoHarnessToolbar
+        activeFixture={activeFixture}
+        onFixture={handleFixture}
+        onSweep={handleSweep}
+        busy={busy}
+      />
 
       <TrackJourneyModal
         open={modalOpen}

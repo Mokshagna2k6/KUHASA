@@ -1,256 +1,72 @@
 import React from "react";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  HelpCircle,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { Activity, Bot, Clock } from "lucide-react";
+import { CedarGuardPanel } from "../components/CedarGuardPanel.jsx";
+import { FallbackCard } from "../components/FallbackCard.jsx";
+import { JourneyHeroCard } from "../components/JourneyHeroCard.jsx";
 import { RiskDistributionCurve, TransferTimeline } from "../components/Visualizations.jsx";
-import { formatMinsToClock } from "../utils/format.js";
 
-function StatusIcon({ status, size = 26 }) {
-  if (status === "SAFE") return <CheckCircle2 size={size} />;
-  if (status === "WATCH") return <AlertTriangle size={size} />;
-  if (status === "ALERT") return <ShieldAlert size={size} />;
-  return <HelpCircle size={size} />;
-}
-
-export function MonitorView({ data, onRefresh, busy, onGoLab }) {
+export function MonitorView({ data }) {
   const journey = data?.journey || {};
   const ev = data?.evaluation || {};
   const risk = ev.risk;
-  const dq = ev.data_quality || {};
-  const cedar = ev.cedar;
-  const fallback = ev.fallback;
+  const snsLog = data?.sns_log || [];
   const status = ev.status || "UNCERTAIN";
 
-  const schedArr = journey.leg1_arr_min ?? 190;
-  const schedDep = journey.leg2_dep_min ?? 235;
-  const estArr = schedArr + (journey.leg1_delay_mean ?? 0);
-  const estDep = schedDep + (journey.leg2_delay_mean ?? 0);
-  const totalBuf = (journey.min_transfer_mins ?? 12) + (journey.passenger_buffer_mins || 0);
-
   return (
-    <div className="view-stack">
-      {/* Primary Passenger Decision Card */}
-      <section className="card">
-        <div className="corridor-strip">
-          <div className="corridor-route">
-            <span className="station-code">{journey.origin_station || "BSB"}</span>
-            <span>{journey.origin_name || "Varanasi"}</span>
-            <ArrowRight size={15} color="#64748b" />
-            <span className="station-code">{journey.transfer_station || "CNB"}</span>
-            <span>{journey.transfer_name || "Kanpur Central"}</span>
-            <ArrowRight size={15} color="#64748b" />
-            <span className="station-code">{journey.destination_station || "NDLS"}</span>
-            <span>{journey.destination_name || "New Delhi"}</span>
+    <div className="flex flex-col gap-4">
+      {/* A. 3-Second Hero Verdict Card */}
+      <JourneyHeroCard journey={journey} evaluation={ev} />
+
+      {/* B. Cedar Policy Security Strip (with Naive AI Strikethrough) */}
+      <CedarGuardPanel journey={journey} evaluation={ev} />
+
+      {/* C. Bedrock Nova Lite Explainer + Grounded Timetable Fallback */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="glass-card flex flex-col justify-between p-5">
+          <div>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                <Bot className="h-4 w-4 text-sky-400" />
+                Bedrock Nova Lite Explainer
+              </span>
+              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                EXPLAINS ONLY • NEVER DECIDES
+              </span>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-100">{ev.explanation}</p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-              Gap {schedDep - schedArr}m • Buffer {totalBuf}m
+          <div className="mt-3 font-mono text-[11px] text-slate-500">
+            Uncertainty SD (Δσ): {risk ? `${risk.uncertainty_sd_mins}m` : "—"} • Model:{" "}
+            {ev.model_version || "mvp-2"}
+          </div>
+        </section>
+
+        <FallbackCard journey={journey} evaluation={ev} snsLog={snsLog} />
+      </div>
+
+      {/* D. Visual Telemetry: Transfer Timeline & Miss-Tail Bell Curve */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="glass-card p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              <Clock className="h-3.5 w-3.5 text-sky-400" />
+              Transfer Window &amp; P90 Uncertainty
             </span>
-            <button className="btn-sm" onClick={onRefresh} disabled={busy}>
-              <RefreshCw size={12} /> Re-evaluate
-            </button>
-          </div>
-        </div>
-
-        <div className={`verdict-banner ${status}`}>
-          <div className="verdict-top">
-            <div className="verdict-status">
-              <StatusIcon status={status} size={28} />
-              <span>{status}</span>
-            </div>
-            <div className="verdict-risk">
-              <div className="verdict-risk-num">
-                {risk ? `${risk.risk_percentage.toFixed(1)}%` : "N/A"}
-              </div>
-              <div className="verdict-risk-sub">Miss Probability</div>
-            </div>
-          </div>
-          <div className="advisory-text">{ev.explanation}</div>
-        </div>
-
-        <div className="metrics-row">
-          <div className="metric-box">
-            <div className="metric-k">Usable Slack</div>
-            <div className="metric-v">{risk ? `${risk.slack_mins}m` : "—"}</div>
-          </div>
-          <div className="metric-box">
-            <div className="metric-k">Expected Slack</div>
-            <div
-              className="metric-v"
-              style={{
-                color: risk && risk.expected_slack_mins < 0 ? "var(--alert)" : "var(--text)",
-              }}
-            >
-              {risk ? `${risk.expected_slack_mins}m` : "—"}
-            </div>
-          </div>
-          <div className="metric-box">
-            <div className="metric-k">Combined SD (Δσ)</div>
-            <div className="metric-v">{risk ? `${risk.uncertainty_sd_mins}m` : "—"}</div>
-          </div>
-          <div className="metric-box">
-            <div className="metric-k">P90 Leg 1 Arrival</div>
-            <div className="metric-v">
-              {risk ? formatMinsToClock(schedArr + risk.p90_leg1_delay_mins) : "—"}
-            </div>
-          </div>
-        </div>
-
-        {status === "ALERT" && (
-          <div className="fallback-card">
-            <div className="fallback-title">
-              <ShieldAlert size={14} /> Verified Simulated Fallback (90th-Percentile Safe)
-            </div>
-            {fallback ? (
-              <>
-                <div className="fallback-main">{fallback.label}</div>
-                <div className="fallback-meta">
-                  Mode: {fallback.mode.toUpperCase()} • Earliest safe dep:{" "}
-                  {formatMinsToClock(fallback.required_earliest_dep_min)} (P90 arrival + {totalBuf}m
-                  buffer)
-                </div>
-              </>
-            ) : (
-              <div className="fallback-main">
-                No eligible seeded fallback service after P90 arrival. Confirm with{" "}
-                {journey.transfer_station || "CNB"} station staff.
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Visual Analytics Row: Timeline + Miss-Probability Bell Curve */}
-      <div className="two-col">
-        <section className="card">
-          <div className="card-header">
-            <div className="card-label">
-              <Clock size={13} /> Transfer Window &amp; P90 Uncertainty
-            </div>
           </div>
           <TransferTimeline journey={journey} risk={risk} />
         </section>
 
-        <section className="card">
-          <div className="card-header">
-            <div className="card-label">
-              <Activity size={13} /> Independent-Normal Miss Tail
-            </div>
-            <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+        <section className="glass-card p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              <Activity className="h-3.5 w-3.5 text-sky-400" />
+              Independent-Normal Miss Tail
+            </span>
+            <span className="font-mono text-[11px] text-slate-400">
               {risk ? `P(miss) = ${risk.risk_percentage}%` : "DATA GATE"}
             </span>
           </div>
           <RiskDistributionCurve risk={risk} status={status} />
-        </section>
-      </div>
-
-      {/* Two-Leg Telemetry & Cedar Gate Summary */}
-      <div className="two-col">
-        <section className="card">
-          <div className="card-header">
-            <div className="card-label">
-              <Clock size={13} /> Two-Leg Delay &amp; Freshness
-            </div>
-            <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              max_stale: {dq.max_leg_stale_mins ?? "—"}m
-            </span>
-          </div>
-          <div className="legs-grid">
-            <div className="leg-box">
-              <div className="leg-head">
-                <span className="leg-name">Leg 1 Incoming</span>
-                <span className={`band-badge band-${dq.leg1_band || "MISSING"}`}>
-                  {dq.leg1_band || "MISSING"}
-                </span>
-              </div>
-              <div className="leg-train">
-                {journey.leg1_train} • {formatMinsToClock(schedArr)} →{" "}
-                <span className="mono">{formatMinsToClock(estArr)}</span>
-              </div>
-              <div className="leg-stats">
-                <div>
-                  <div className="leg-stat-k">D1</div>
-                  <div className="leg-stat-v">+{journey.leg1_delay_mean ?? 0}m</div>
-                </div>
-                <div>
-                  <div className="leg-stat-k">Age</div>
-                  <div className="leg-stat-v">
-                    {dq.leg1_age_mins != null ? `${dq.leg1_age_mins}m` : "NULL"}
-                  </div>
-                </div>
-                <div>
-                  <div className="leg-stat-k">σ1</div>
-                  <div className="leg-stat-v">{risk ? `${risk.sigma1_mins}m` : "—"}</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="leg-box">
-              <div className="leg-head">
-                <span className="leg-name">Leg 2 Onward</span>
-                <span className={`band-badge band-${dq.leg2_band || "MISSING"}`}>
-                  {dq.leg2_band || "MISSING"}
-                </span>
-              </div>
-              <div className="leg-train">
-                {journey.leg2_train} • {formatMinsToClock(schedDep)} →{" "}
-                <span className="mono">{formatMinsToClock(estDep)}</span>
-              </div>
-              <div className="leg-stats">
-                <div>
-                  <div className="leg-stat-k">D2</div>
-                  <div className="leg-stat-v">+{journey.leg2_delay_mean ?? 0}m</div>
-                </div>
-                <div>
-                  <div className="leg-stat-k">Age</div>
-                  <div className="leg-stat-v">
-                    {dq.leg2_age_mins != null ? `${dq.leg2_age_mins}m` : "NULL"}
-                  </div>
-                </div>
-                <div>
-                  <div className="leg-stat-k">σ2</div>
-                  <div className="leg-stat-v">{risk ? `${risk.sigma2_mins}m` : "—"}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="card-header">
-            <div className="card-label">
-              <ShieldCheck size={13} /> Cedar Safety Gate Verdict
-            </div>
-            <button className="btn-sm" onClick={onGoLab}>
-              Open Scenario Lab →
-            </button>
-          </div>
-          <div className="cedar-summary">
-            <div className="cedar-pill-row">
-              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
-                {cedar
-                  ? cedar.allowed
-                    ? "PERMIT (RecommendConnection)"
-                    : "DENY (Forbid Rule Fired)"
-                  : "BYPASSED BY DATA QUALITY GATE"}
-              </span>
-            </div>
-            <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 8 }}>
-              {cedar
-                ? cedar.allowed
-                  ? "All three Cedar forbid rules cleared. Connection may be recommended subject to watch threshold."
-                  : `Blocked by: ${cedar.reasons.join(", ")}. Deterministic fallback selected.`
-                : `Missing or expired telemetry (${(dq.reasons || []).join(", ")}). Never returns a reassuring SAFE.`}
-            </p>
-          </div>
         </section>
       </div>
     </div>
