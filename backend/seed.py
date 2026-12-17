@@ -1,4 +1,4 @@
-# seed.py — two-leg journey + simulated Kanpur (CNB) fallbacks + 7 fixtures
+# seed.py — two-leg journeys + simulated Kanpur (CNB) fallbacks + 7 fixtures
 
 JOURNEY = {
     "journey_id": "demo-1",
@@ -20,6 +20,49 @@ JOURNEY = {
     "last_status": "NONE",
     "last_notified_status": "NONE",
 }
+
+EXTRA_JOURNEYS = [
+    {
+        "journey_id": "demo-2",
+        "title": "Lucknow to Delhi via Kanpur",
+        "origin_station": "LKO",
+        "origin_name": "Lucknow Charbagh",
+        "transfer_station": "CNB",
+        "transfer_name": "Kanpur Central",
+        "destination_station": "NDLS",
+        "destination_name": "New Delhi",
+        "leg1_train": "12003 Shatabdi Link (simulated)",
+        "leg2_train": "12419 Gomti Express (simulated)",
+        "leg1_arr_min": 210,
+        "leg2_dep_min": 265,
+        "min_transfer_mins": 12,
+        "passenger_buffer_mins": 5,
+        "leg1_delay_mean": 28.0,
+        "leg2_delay_mean": 4.0,
+        "last_status": "NONE",
+        "last_notified_status": "NONE",
+    },
+    {
+        "journey_id": "demo-3",
+        "title": "Prayagraj to Agra via Kanpur",
+        "origin_station": "PRYJ",
+        "origin_name": "Prayagraj Jn",
+        "transfer_station": "CNB",
+        "transfer_name": "Kanpur Central",
+        "destination_station": "AGC",
+        "destination_name": "Agra Cantt",
+        "leg1_train": "12417 Prayagraj Exp (simulated)",
+        "leg2_train": "14163 Sangam Link (simulated)",
+        "leg1_arr_min": 175,
+        "leg2_dep_min": 215,
+        "min_transfer_mins": 12,
+        "passenger_buffer_mins": 0,
+        "leg1_delay_mean": 42.0,
+        "leg2_delay_mean": 0.0,
+        "last_status": "NONE",
+        "last_notified_status": "NONE",
+    },
+]
 
 SERVICES = [
     {"dep_min": 280, "label": "Next Delhi-bound express, 04:40 (simulated)", "mode": "train"},

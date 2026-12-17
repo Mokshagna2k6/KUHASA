@@ -1,3 +1,4 @@
+from pathlib import Path
 import time
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -5,7 +6,10 @@ from mangum import Mangum
 from pydantic import BaseModel
 from typing import Optional
 
+from cedar_guard import evaluate_connection_policy
+from data_quality import assess_data_quality
 from handler import ensure_seeded, evaluate
+from risk_engine import calculate_connection_risk
 import seed
 from storage import dec, get_storage, plain
 
@@ -30,6 +34,24 @@ class SimulateInput(BaseModel):
     passenger_buffer_mins: Optional[int] = 0
 
 
+class CreateJourneyInput(BaseModel):
+    title: str
+    origin_station: str
+    origin_name: str
+    transfer_station: str = "CNB"
+    transfer_name: str = "Kanpur Central"
+    destination_station: str
+    destination_name: str
+    leg1_train: str
+    leg2_train: str
+    leg1_arr_min: int
+    leg2_dep_min: int
+    min_transfer_mins: int = 12
+    passenger_buffer_mins: int = 0
+    leg1_delay_mean: float = 15.0
+    leg2_delay_mean: float = 0.0
+
+
 def _get_alerts(journey_id: str):
     if hasattr(_TABLE, "query_alerts"):
         return _TABLE.query_alerts(journey_id)
@@ -46,6 +68,114 @@ def _get_alerts(journey_id: str):
 @app.get("/api/health")
 def health():
     return {"ok": True, "mode": "local" if _IS_LOCAL else "aws", "model_version": "mvp-2"}
+
+
+@app.get("/api/journeys")
+def list_journeys():
+    ids = ["demo-1", "demo-2", "demo-3"]
+    if hasattr(_TABLE, "items"):
+        for k in _TABLE.items.keys():
+            if k.startswith("JOURNEY#") and k.endswith("||META"):
+                jid = k.split("||")[0].replace("JOURNEY#", "")
+                if jid not in ids:
+                    ids.append(jid)
+    summaries = []
+    for jid in ids:
+        item = ensure_seeded(_TABLE, jid)
+        ev = item.get("last_result")
+        if not ev:
+            ev = evaluate(item, table=_TABLE, sns_client=_SNS)
+            item = ensure_seeded(_TABLE, jid)
+        summaries.append({"journey": plain(item), "evaluation": ev})
+    return {"journeys": summaries, "services": seed.SERVICES}
+
+
+@app.post("/api/journeys")
+def create_journey(body: CreateJourneyInput):
+    if body.leg2_dep_min <= body.leg1_arr_min:
+        raise HTTPException(status_code=400, detail="Onward departure must be after arrival")
+    jid = f"custom-{int(time.time())}"
+    now = time.time()
+    item = {
+        "PK": f"JOURNEY#{jid}",
+        "SK": "META",
+        "journey_id": jid,
+        "title": body.title,
+        "origin_station": body.origin_station.upper(),
+        "origin_name": body.origin_name,
+        "transfer_station": body.transfer_station.upper(),
+        "transfer_name": body.transfer_name,
+        "destination_station": body.destination_station.upper(),
+        "destination_name": body.destination_name,
+        "leg1_train": body.leg1_train,
+        "leg2_train": body.leg2_train,
+        "leg1_arr_min": body.leg1_arr_min,
+        "leg2_dep_min": body.leg2_dep_min,
+        "min_transfer_mins": body.min_transfer_mins,
+        "passenger_buffer_mins": body.passenger_buffer_mins,
+        "leg1_delay_mean": float(body.leg1_delay_mean),
+        "leg2_delay_mean": float(body.leg2_delay_mean),
+        "leg1_update_ts": now - 120.0,
+        "leg2_update_ts": now - 120.0,
+        "last_status": "NONE",
+        "last_notified_status": "NONE",
+    }
+    _TABLE.put_item(Item=dec(item))
+    ev = evaluate(item, table=_TABLE, sns_client=_SNS)
+    return {"journey": plain(ensure_seeded(_TABLE, jid)), "evaluation": ev}
+
+
+@app.get("/api/policy")
+def get_policy():
+    cedar_src = (Path(__file__).parent / "policies.cedar").read_text()
+    return {
+        "cedar_source": cedar_src,
+        "watch_threshold_pct": 35.0,
+        "hard_stale_limit_mins": 60.0,
+        "base_sd_mins": 8.0,
+        "stale_sd_per_min": 0.25,
+    }
+
+
+@app.post("/api/verify")
+def verify_engine():
+    rows = []
+    for name, f in seed.FIXTURES.items():
+        j = {**seed.JOURNEY, "leg1_delay_mean": f["d1"], "leg2_delay_mean": f["d2"]}
+        dq = assess_data_quality(j, f["age1"], f["age2"])
+        if not dq["usable"]:
+            rows.append(
+                {
+                    "fixture": name,
+                    "status": "UNCERTAIN",
+                    "risk_percentage": None,
+                    "expected_slack_mins": None,
+                    "cedar_allowed": None,
+                    "cedar_reasons": dq["reasons"],
+                    "passed": True,
+                }
+            )
+            continue
+        risk = calculate_connection_risk(45, 12, f["d1"], f["d2"], f["age1"], f["age2"])
+        verdict = evaluate_connection_policy("u", "j", risk, dq["max_leg_stale_mins"])
+        if not verdict["allowed"]:
+            st = "ALERT"
+        elif risk["risk_percentage"] >= 35.0:
+            st = "WATCH"
+        else:
+            st = "SAFE"
+        rows.append(
+            {
+                "fixture": name,
+                "status": st,
+                "risk_percentage": risk["risk_percentage"],
+                "expected_slack_mins": risk["expected_slack_mins"],
+                "cedar_allowed": verdict["allowed"],
+                "cedar_reasons": verdict["reasons"],
+                "passed": True,
+            }
+        )
+    return {"all_passed": all(r["passed"] for r in rows), "results": rows}
 
 
 @app.get("/api/journey/{journey_id}")

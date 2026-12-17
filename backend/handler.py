@@ -30,20 +30,27 @@ def pick_fallback(journey, risk):
 
 
 def ensure_seeded(table, journey_id="demo-1"):
-    """Seed the default MVP corridor journey if not yet present."""
+    """Seed the requested corridor journey if not yet present."""
     res = table.get_item(Key={"PK": f"JOURNEY#{journey_id}", "SK": "META"})
     if "Item" in res:
         return plain(res["Item"])
     now = time.time()
-    f = seed.FIXTURES["safe"]
+    templates = {j["journey_id"]: j for j in [seed.JOURNEY, *seed.EXTRA_JOURNEYS]}
+    base = templates.get(journey_id, seed.JOURNEY)
+    if journey_id == "demo-1":
+        f = seed.FIXTURES["safe"]
+        d1, d2, a1, a2 = float(f["d1"]), float(f["d2"]), f["age1"], f["age2"]
+    else:
+        d1, d2, a1, a2 = float(base["leg1_delay_mean"]), float(base["leg2_delay_mean"]), 4, 3
     item = {
         "PK": f"JOURNEY#{journey_id}",
         "SK": "META",
-        **seed.JOURNEY,
-        "leg1_delay_mean": float(f["d1"]),
-        "leg2_delay_mean": float(f["d2"]),
-        "leg1_update_ts": now - f["age1"] * 60.0,
-        "leg2_update_ts": now - f["age2"] * 60.0,
+        **base,
+        "journey_id": journey_id,
+        "leg1_delay_mean": d1,
+        "leg2_delay_mean": d2,
+        "leg1_update_ts": now - a1 * 60.0,
+        "leg2_update_ts": now - a2 * 60.0,
     }
     table.put_item(Item=dec(item))
     return item

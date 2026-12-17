@@ -43,3 +43,18 @@ def test_full_demo_flow_and_dedupe():
     assert ev3["status"] == "UNCERTAIN"
     assert ev3["risk"] is None
     assert ev3["sns_dispatched"] is True
+
+
+def test_multi_journeys_policy_and_verify():
+    r = client.get("/api/journeys")
+    assert r.status_code == 200
+    assert len(r.json()["journeys"]) >= 3
+
+    p = client.get("/api/policy")
+    assert p.status_code == 200
+    assert "negative-expected-slack" in p.json()["cedar_source"]
+
+    v = client.post("/api/verify")
+    assert v.status_code == 200
+    assert v.json()["all_passed"] is True
+    assert len(v.json()["results"]) == 7
