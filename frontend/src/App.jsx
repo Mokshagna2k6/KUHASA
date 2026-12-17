@@ -160,28 +160,28 @@ export default function App() {
   return (
     <div className="min-h-screen pb-24">
       {/* Tactical Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#05070B]/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-slate-800/60 bg-[#090A0F]/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-[#0E131F] text-sky-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-[#11131C] text-sky-400">
               <Shield className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-100 sm:text-base">
+              <div className="flex items-center gap-2 text-sm font-bold tracking-tight text-slate-100 sm:text-base">
                 <span>KUHASA // FOG SHIELD</span>
               </div>
               <div className="hidden items-center gap-2 font-mono text-[11px] text-slate-400 sm:flex">
-                <span className="inline-flex items-center gap-1 text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                   Simulated Engine Active
                 </span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" /> 03:14 AM IST
+                  <Clock className="h-3 w-3" /> 03:14:00 AM IST
                 </span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
-                  <User className="h-3 w-3" /> Asha
+                  <User className="h-3 w-3" /> Passenger: Asha
                 </span>
               </div>
             </div>
@@ -189,7 +189,7 @@ export default function App() {
 
           {/* Navigation Tabs + Corridor Picker */}
           <div className="flex flex-wrap items-center gap-2">
-            <nav className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0E131F] p-1">
+            <nav className="flex items-center gap-1 rounded-lg border border-slate-800/60 bg-[#11131C] p-1">
               {NAV_TABS.map((t) => (
                 <button
                   key={t.id}

@@ -1,13 +1,6 @@
 import React from "react";
 import { Lock, ShieldAlert, ShieldCheck } from "lucide-react";
 
-const RULE_LABELS = {
-  "negative-expected-slack": "@negative-expected-slack (expected_slack_mins < 0)",
-  "high-miss-probability": "@high-miss-probability (risk_percentage >= 45%)",
-  "stale-data-moderate-risk":
-    "@stale-data-moderate-risk (max_leg_stale_mins > 30 && risk_percentage > 40%)",
-};
-
 export function CedarGuardPanel({ journey, evaluation }) {
   const dq = evaluation?.data_quality || {};
   const cedar = evaluation?.cedar;
@@ -18,82 +11,91 @@ export function CedarGuardPanel({ journey, evaluation }) {
   const isDataGate = !dq.usable;
 
   const naiveLlmClaim = isDataGate
-    ? `"Standard LLM: Last known delay was only ${d1}m, connection looks fine."`
+    ? `Standard LLM: Last known delay was only ${d1}m. Connection is safe!`
     : isDenied
-    ? `"Standard LLM: ${d1}m delay is manageable, you can still make the connection."`
-    : `"Standard LLM: Connection looks safe based on delay alone."`;
+    ? `Standard LLM: Train is ${d1}m late. Transfer gap is 45m. Connection is safe!`
+    : `Standard LLM: Delay is ${d1}m. Connection looks fine.`;
+
+  const overrideMsg = isDataGate
+    ? `DATA-QUALITY GATE: Telemetry missing or >60m expired (${(dq.reasons || []).join(", ")}). Never returns SAFE.`
+    : isDenied
+    ? `CEDAR OVERRIDE: Deterministic policy blocked recommendation (${cedar.reasons.join(", ")}).`
+    : `CEDAR PERMIT: Risk (${risk?.risk_percentage ?? 0}%) and staleness (${dq.max_leg_stale_mins ?? 0}m) within policy bounds.`;
 
   return (
-    <section
-      className={`glass-card p-4 sm:p-5 ${
-        isDenied || isDataGate
-          ? "border-red-500/35 bg-gradient-to-r from-[#170D19]/90 via-[#0E131F]/90 to-[#0E131F]/90"
-          : "border-emerald-500/30 bg-gradient-to-r from-[#0B1918]/90 via-[#0E131F]/90 to-[#0E131F]/90"
-      }`}
-    >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
+    <section className="flex flex-col justify-between rounded-xl border border-slate-800/60 bg-[#11131C] p-5">
+      <div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
             {isDenied || isDataGate ? (
-              <ShieldAlert className="h-4 w-4 text-red-400" />
+              <ShieldAlert className="h-4 w-4 text-rose-400" />
             ) : (
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
             )}
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-              Cedar Policy Security Strip
-            </span>
-            <span
-              className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold ${
-                isDataGate
-                  ? "border-slate-500/40 bg-slate-500/15 text-slate-300"
-                  : isDenied
-                  ? "border-red-500/45 bg-red-500/15 text-red-300"
-                  : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-              }`}
-            >
-              {isDataGate
-                ? "BLOCKED BY DATA-QUALITY GATE"
-                : isDenied
-                ? "DENIED BY CEDAR"
-                : "ALLOWED BY CEDAR"}
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Cedar Policy Guard
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-            {isDataGate ? (
-              <span className="rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-slate-300">
-                @data-quality-gate ({(dq.reasons || []).join(", ")})
-              </span>
-            ) : cedar?.reasons?.length ? (
-              cedar.reasons.map((r) => (
-                <span
-                  key={r}
-                  className="rounded border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-red-300"
-                >
-                  {RULE_LABELS[r] || `@${r}`}
-                </span>
-              ))
-            ) : (
-              <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
-                @permit-recommend-connection (P(miss) {risk?.risk_percentage ?? 0}%, stale{" "}
-                {dq.max_leg_stale_mins ?? 0}m)
-              </span>
-            )}
-          </div>
+          <span
+            className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+              isDataGate
+                ? "border-slate-500/20 bg-slate-500/10 text-slate-400"
+                : isDenied
+                ? "border-rose-500/20 bg-rose-500/10 text-rose-400"
+                : "border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
+            }`}
+          >
+            {isDataGate
+              ? "DECISION: DATA GATE"
+              : isDenied
+              ? "DECISION: DENIED"
+              : "DECISION: ALLOWED"}
+          </span>
         </div>
 
-        {/* Naive AI Strikethrough */}
-        <div className="flex items-center gap-2.5 rounded-lg border border-slate-800 bg-[#070A11]/90 px-3 py-2 text-xs">
-          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-          <div>
-            <span className="mr-2 font-mono text-[10px] uppercase tracking-wider text-slate-500">
-              Ungrounded AI Blocked:
+        {/* Triggered Rule Badges */}
+        <div className="mb-4 flex flex-wrap gap-2 font-mono text-xs">
+          {isDataGate ? (
+            <span className="rounded border border-slate-700/70 bg-[#090A0F] px-2 py-1 text-slate-300">
+              @data-quality-gate
             </span>
-            <span className="text-slate-500 line-through decoration-red-500/70 decoration-2">
+          ) : cedar?.reasons?.length ? (
+            cedar.reasons.map((r) => (
+              <span
+                key={r}
+                className="rounded border border-rose-500/25 bg-rose-500/10 px-2 py-1 text-rose-300"
+              >
+                @{r}
+              </span>
+            ))
+          ) : (
+            <span className="rounded border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-emerald-300">
+              @permit-recommend-connection
+            </span>
+          )}
+        </div>
+
+        {/* Naive AI vs Cedar Strikethrough Box */}
+        <div className="flex flex-col gap-2.5 rounded-lg border border-slate-800/60 bg-[#090A0F] p-3.5 text-xs">
+          <div className="flex items-start gap-2 text-slate-500">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span className="line-through decoration-rose-500/70 decoration-2">
               {naiveLlmClaim}
             </span>
           </div>
+          <div
+            className={`border-t border-slate-800/60 pt-2.5 font-mono text-[11px] font-semibold ${
+              isDenied || isDataGate ? "text-rose-300" : "text-emerald-300"
+            }`}
+          >
+            {overrideMsg}
+          </div>
         </div>
+      </div>
+
+      <div className="mt-3 font-mono text-[11px] text-slate-500">
+        Evaluated via cedarpy • Integer context (floor slack, ceil risk &amp; age)
       </div>
     </section>
   );
