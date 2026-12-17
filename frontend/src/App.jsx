@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
+import { Plus } from "lucide-react";
+import { AddJourneyModal } from "./components/AddJourneyModal.jsx";
 import { AlternativeCard } from "./components/AlternativeCard.jsx";
 import { Header } from "./components/Header.jsx";
 import { HowItWorks } from "./components/HowItWorks.jsx";
@@ -23,6 +25,9 @@ export default function App() {
   const [isDemo, setIsDemo] = useState(
     () => typeof window !== "undefined" && window.location.pathname === "/demo"
   );
+  const [activeJourneyId, setActiveJourneyId] = useState("demo-1");
+  const [journeysList, setJourneysList] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [data, setData] = useState(null);
   const [healthMode, setHealthMode] = useState("local");
   const [activeFixture, setActiveFixture] = useState("safe");
@@ -46,17 +51,22 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  async function loadInitial() {
+  async function loadInitial(jid = activeJourneyId) {
     setLoading(true);
     setError(null);
     try {
-      const [jRes, hRes] = await Promise.all([
-        fetch("/api/journey/demo-1"),
+      const [jRes, listRes, hRes] = await Promise.all([
+        fetch(`/api/journey/${jid}`),
+        fetch("/api/journeys"),
         fetch("/api/health"),
       ]);
       if (!jRes.ok) throw new Error(`Backend unavailable (${jRes.status})`);
       const jJson = await jRes.json();
       setData(jJson);
+      if (listRes.ok) {
+        const lJson = await listRes.json();
+        setJourneysList(lJson.journeys || []);
+      }
       if (hRes.ok) {
         const hJson = await hRes.json();
         setHealthMode(hJson.mode || "local");
@@ -69,15 +79,15 @@ export default function App() {
   }
 
   useEffect(() => {
-    loadInitial();
-  }, []);
+    loadInitial(activeJourneyId);
+  }, [activeJourneyId]);
 
   async function handleSelectFixture(key) {
     setBusy(true);
     setActiveFixture(key);
     setError(null);
     try {
-      const res = await fetch(`/api/journey/demo-1/fixture/${key}`, { method: "POST" });
+      const res = await fetch(`/api/journey/${activeJourneyId}/fixture/${key}`, { method: "POST" });
       if (!res.ok) throw new Error(`Fixture request failed (${res.status})`);
       const json = await res.json();
       setData((prev) => ({ ...prev, ...json }));
@@ -91,7 +101,7 @@ export default function App() {
   async function handleRunSweep() {
     setSweepState({ status: "loading", message: "" });
     try {
-      const res = await fetch("/api/journey/demo-1/evaluate", { method: "POST" });
+      const res = await fetch(`/api/journey/${activeJourneyId}/evaluate`, { method: "POST" });
       if (!res.ok) throw new Error(`Sweep failed (${res.status})`);
       const json = await res.json();
       setData((prev) => ({ ...prev, ...json }));
@@ -154,6 +164,41 @@ export default function App() {
                 />
               )}
 
+              {/* Restrained Corridor Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {journeysList.map(({ journey: j, evaluation: ev }) => {
+                    const active = j.journey_id === activeJourneyId;
+                    return (
+                      <button
+                        key={j.journey_id}
+                        onClick={() => setActiveJourneyId(j.journey_id)}
+                        className={`min-h-[42px] rounded-lg border px-3.5 py-2 text-left text-xs transition-colors ${
+                          active
+                            ? "border-[#C65D3A] bg-white font-medium text-[#202C39]"
+                            : "border-[#E7E3DA] bg-[#FFFFFF]/70 text-[#697581] hover:border-[#202C39]/35 hover:text-[#202C39]"
+                        }`}
+                      >
+                        <span className="mono font-medium">
+                          {j.origin_station} → {j.transfer_station} → {j.destination_station}
+                        </span>
+                        <span className="ml-2 text-[11px] text-[#697581]">
+                          ({ev?.status || "—"})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  onClick={() => setModalOpen(true)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#E7E3DA] bg-white px-3.5 py-2 text-xs font-medium text-[#202C39] transition-colors hover:border-[#202C39]/40"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Track another train
+                </button>
+              </div>
+
               {/* Passenger Experience */}
               <VerdictPanel evaluation={data.evaluation} />
               <RailwayRoute journey={data.journey} evaluation={data.evaluation} />
@@ -174,6 +219,15 @@ export default function App() {
             deterministic policy; Amazon Bedrock explains calculated facts only.
           </footer>
         </main>
+
+        <AddJourneyModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onCreated={(newId) => {
+            setActiveJourneyId(newId);
+            loadInitial(newId);
+          }}
+        />
       </div>
     </MotionConfig>
   );
