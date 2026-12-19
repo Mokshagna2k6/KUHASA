@@ -100,7 +100,8 @@ html[data-theme="night"] body {
 }
 
 [data-theme="night"] main [role="option"]:hover,
-[data-theme="night"] main [role="option"][aria-selected="true"] {
+[data-theme="night"] main [role="option"][aria-selected="true"],
+[data-theme="night"] main [role="option"][data-active="true"] {
   background-color: var(--night-hover) !important;
 }
 

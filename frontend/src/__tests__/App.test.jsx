@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import App from "../App.jsx";
@@ -97,7 +97,15 @@ function jsonRes(body) {
 
 function mockFetch(url, options = {}) {
   const method = (options.method || "GET").toUpperCase();
-  calls.push({ url, method });
+  let parsedBody = null;
+  if (options.body) {
+    try {
+      parsedBody = JSON.parse(options.body);
+    } catch {
+      parsedBody = null;
+    }
+  }
+  calls.push({ url, method, body: parsedBody });
   const sid = url.match(/^\/api\/journey\/(demo-[a-z0-9]{6,32})\/reset$/);
   if (sid) {
     sessionId = sid[1];
@@ -151,8 +159,48 @@ function mockFetch(url, options = {}) {
           age: 2,
           min_buf: 12,
         },
+        {
+          id: "l2-14163",
+          train: "14163 Sangam Link",
+          from_code: "CNB",
+          from_name: "Kanpur Central",
+          to_code: "AGC",
+          to_name: "Agra Cantt",
+          dep_min: 220,
+          delay: 0,
+          age: 2,
+          min_buf: 12,
+        },
       ],
-      fog_profiles: {},
+      fog_profiles: {
+        dense_night: { label: "03:00 IST — Dense Winter Fog" },
+      },
+    });
+  }
+  if (url === "/api/pair/evaluate") {
+    const body = parsedBody || {};
+    const isAgc = body.leg2_id === "l2-14163";
+    const isFog = body.fog_profile === "dense_night";
+    return jsonRes({
+      journey: {
+        ...JOURNEY,
+        destination_station: isAgc ? "AGC" : "NDLS",
+        destination_name: isAgc ? "Agra Cantt" : "New Delhi",
+        leg2_train: isAgc ? "14163 Sangam Link" : "12301 Howrah Rajdhani",
+        leg2_dep_min: isAgc ? 220 : 235,
+        passenger_buffer_mins: body.passenger_buffer_mins || 0,
+        fog_profile: body.fog_profile || null,
+      },
+      evaluation: {
+        ...SAFE_EVALUATION,
+        status: isAgc || isFog ? "WATCH" : "SAFE",
+        risk: {
+          ...SAFE_EVALUATION.risk,
+          risk_percentage: isFog ? 38.5 : isAgc ? 40.1 : 2.8,
+        },
+      },
+      alerts: [],
+      sns_log: [],
     });
   }
   throw new Error(`Unexpected fetch: ${method} ${url}`);
@@ -216,6 +264,54 @@ describe("App demo-mode session flow", () => {
     await user.click(themeBtn);
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("night"));
     expect(document.querySelector(".app-shell")).toHaveAttribute("data-theme", "night");
+  });
+
+  it("switches destination and fog conditions through the custom dropdowns", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText("Your connection is on track.");
+
+    const destTrigger = screen.getByRole("button", {
+      name: "Choose where the onward train should take you",
+    });
+    expect(destTrigger).toHaveAttribute("aria-haspopup", "listbox");
+    await user.click(destTrigger);
+    const destListbox = screen.getByRole("listbox", {
+      name: "Choose where the onward train should take you",
+    });
+    expect(within(destListbox).getAllByRole("option")).toHaveLength(2);
+    await user.click(within(destListbox).getByRole("option", { name: "Agra Cantt (AGC)" }));
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === "/api/pair/evaluate" && c.body?.leg2_id === "l2-14163")).toBe(
+        true
+      )
+    );
+    expect(destTrigger).toHaveTextContent("Agra Cantt (AGC)");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Monitor this transfer closely.")
+    ).toBeInTheDocument();
+
+    const fogTrigger = screen.getByRole("button", { name: "Fog conditions (simulation)" });
+    await user.click(fogTrigger);
+    const fogListbox = screen.getByRole("listbox", { name: "Fog conditions (simulation)" });
+    expect(within(fogListbox).getAllByRole("option")).toHaveLength(2);
+    await user.click(
+      within(fogListbox).getByRole("option", { name: "03:00 IST — Dense Winter Fog" })
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.url === "/api/pair/evaluate" &&
+            c.body?.leg2_id === "l2-14163" &&
+            c.body?.fog_profile === "dense_night"
+        )
+      ).toBe(true)
+    );
+    expect(fogTrigger).toHaveTextContent("03:00 IST — Dense Winter Fog");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("shows production-safe retry copy and retries the failed request", async () => {

@@ -5,6 +5,7 @@ import { apiFetch } from "./api.js";
 import { getDemoSessionId } from "./session.js";
 import { loadLang, storeLang, translate } from "./utils/i18n.js";
 import { AddJourneyModal } from "./components/AddJourneyModal.jsx";
+import { DropdownSelect } from "./components/DropdownSelect.jsx";
 import { AlternativeCard } from "./components/AlternativeCard.jsx";
 import { Header } from "./components/Header.jsx";
 import { HowItWorks } from "./components/HowItWorks.jsx";
@@ -548,20 +549,17 @@ export default function App() {
                       >
                         {t("app.destination")}
                       </label>
-                      <select
+                      <DropdownSelect
                         id="onward-destination"
-                        aria-label={t("app.destinationAria")}
+                        ariaLabel={t("app.destinationAria")}
                         value={effectiveDest}
-                        onChange={(e) => handleSelectDest(e.target.value)}
+                        onChange={handleSelectDest}
                         disabled={pending || destinations.length === 0}
-                        className="min-h-[46px] w-full rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
-                      >
-                        {destinations.map((d) => (
-                          <option key={d.code} value={d.code}>
-                            {d.name} ({d.code})
-                          </option>
-                        ))}
-                      </select>
+                        options={destinations.map((d) => ({
+                          value: d.code,
+                          label: `${d.name} (${d.code})`,
+                        }))}
+                      />
                     </div>
 
                     <TrainSelect
@@ -582,21 +580,20 @@ export default function App() {
                       >
                         {t("app.fog")}
                       </label>
-                      <select
+                      <DropdownSelect
                         id="fog-profile"
-                        aria-label={t("app.fog")}
+                        ariaLabel={t("app.fog")}
                         value={activeFogProfile}
-                        onChange={(e) => handleSelectFogProfile(e.target.value)}
+                        onChange={handleSelectFogProfile}
                         disabled={pending}
-                        className="min-h-[46px] w-full rounded-lg border border-[#E7E3DA] bg-white px-3 py-2 text-xs text-[#202C39] focus:border-[#C65D3A] focus:outline-none"
-                      >
-                        <option value="">{t("app.fogBaseline")}</option>
-                        {Object.entries(fogProfiles).map(([k, p]) => (
-                          <option key={k} value={k}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: t("app.fogBaseline") },
+                          ...Object.entries(fogProfiles).map(([k, p]) => ({
+                            value: k,
+                            label: p.label,
+                          })),
+                        ]}
+                      />
                     </div>
 
                     <div className="min-w-[190px] flex-1">
