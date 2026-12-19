@@ -13,7 +13,7 @@ export function TrainSelect({
   disabled = false,
   lang = "en",
 }) {
-  const t = (key) => translate(lang, key);
+  const t = (key, vars) => translate(lang, key, vars);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef(null);
@@ -28,19 +28,24 @@ export function TrainSelect({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
-  const selected = trains.find((t) => t.id === selectedId) || trains[0];
+  const selected = trains.find((train) => train.id === selectedId) || trains[0];
 
-  const filtered = trains.filter((t) => {
+  const filtered = trains.filter((train) => {
     if (!query.trim()) return true;
     const q = query.toLowerCase();
     return (
-      t.train.toLowerCase().includes(q) ||
-      t.from_code.toLowerCase().includes(q) ||
-      t.to_code.toLowerCase().includes(q) ||
-      t.from_name.toLowerCase().includes(q) ||
-      t.to_name.toLowerCase().includes(q)
+      train.train.toLowerCase().includes(q) ||
+      train.from_code.toLowerCase().includes(q) ||
+      train.to_code.toLowerCase().includes(q) ||
+      train.from_name.toLowerCase().includes(q) ||
+      train.to_name.toLowerCase().includes(q)
     );
   });
+
+  const ageLabel = (train) =>
+    train.age === null || train.age === undefined
+      ? ""
+      : t("select.age", { age: Math.round(Number(train.age) * 10) / 10 });
 
   return (
     <div ref={containerRef} className="relative min-w-[230px] flex-1">
@@ -64,6 +69,7 @@ export function TrainSelect({
             <div className="mono mt-0.5 text-[10px] text-[#69736B]">
               {selected.from_code} → {selected.to_code} • {timeLabel}{" "}
               {formatMinsToClock(selected[timeField])}
+              {ageLabel(selected) ? ` • ${ageLabel(selected)}` : ""}
             </div>
           </div>
         ) : (
@@ -94,16 +100,16 @@ export function TrainSelect({
                 {t("select.noMatch")}
               </div>
             ) : (
-              filtered.map((t) => {
-                const isSel = t.id === selected?.id;
+              filtered.map((train) => {
+                const isSel = train.id === selected?.id;
                 return (
                   <button
-                    key={t.id}
+                    key={train.id}
                     type="button"
                     role="option"
                     aria-selected={isSel}
                     onClick={() => {
-                      onSelect(t);
+                      onSelect(train);
                       setOpen(false);
                     }}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors ${
@@ -111,13 +117,18 @@ export function TrainSelect({
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-medium text-[#17382D]">{t.train}</div>
+                      <div className="truncate font-medium text-[#17382D]">{train.train}</div>
                       <div className="mono mt-0.5 text-[10px] text-[#69736B]">
-                        {t.from_code} ({t.from_name}) → {t.to_code} ({t.to_name})
+                        {train.from_code} ({train.from_name}) → {train.to_code} ({train.to_name})
                       </div>
                     </div>
-                    <span className="mono shrink-0 text-[11px] text-[#697581]">
-                      {timeLabel} {formatMinsToClock(t[timeField])}
+                    <span className="mono shrink-0 text-right text-[11px] text-[#697581]">
+                      <span className="block">
+                        {timeLabel} {formatMinsToClock(train[timeField])}
+                      </span>
+                      {ageLabel(train) && (
+                        <span className="block text-[10px] text-[#9C4E36]">{ageLabel(train)}</span>
+                      )}
                     </span>
                   </button>
                 );

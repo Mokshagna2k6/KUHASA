@@ -26,6 +26,10 @@ export function RiskEvidence({ journey, evaluation, lang = "en", now }) {
   const risk = evaluation?.risk;
   const dq = evaluation?.data_quality || {};
   const d1 = journey?.leg1_delay_mean ?? 0;
+  const hasSchedArr =
+    journey?.leg1_arr_min !== null &&
+    journey?.leg1_arr_min !== undefined &&
+    Number.isFinite(Number(journey.leg1_arr_min));
   const t = (key, vars) => translate(lang, key, vars);
 
   // Client-side freshness clock: ages grow in real time between backend polls.
@@ -69,10 +73,12 @@ export function RiskEvidence({ journey, evaluation, lang = "en", now }) {
           </div>
           <div className="mono mt-2 text-2xl font-semibold text-[#202C39]">+{d1} min</div>
           <p className="mt-2 text-xs leading-relaxed text-[#697581]">
-            {t("evidence.delayDesc", {
-              train: journey?.leg1_train,
-              time: formatMinsToClock(journey?.leg1_arr_min ?? 190),
-            })}
+            {hasSchedArr
+              ? t("evidence.delayDesc", {
+                  train: journey?.leg1_train,
+                  time: formatMinsToClock(journey.leg1_arr_min),
+                })
+              : t("evidence.delayDescNoTime", { train: journey?.leg1_train })}
           </p>
         </div>
 

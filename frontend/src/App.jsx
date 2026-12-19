@@ -120,9 +120,15 @@ export default function App() {
     setLoading(true);
     setError(null);
     lastActionRef.current = null;
+    // Opening /demo directly must bootstrap this tab's isolated session, not
+    // the shared passenger journey, so the first fixture click and the first
+    // rendered verdict already belong to the same session row.
+    const demoEntry = isDemo;
     try {
       const [jRes, tRes, hRes] = await Promise.all([
-        apiFetch("/api/journey/demo-1", { signal }),
+        demoEntry
+          ? apiFetch(`/api/journey/${demoSessionId}/reset`, { method: "POST", signal })
+          : apiFetch("/api/journey/demo-1", { signal }),
         apiFetch("/api/trains", { signal }),
         apiFetch("/api/health", { signal }),
       ]);
@@ -348,9 +354,11 @@ export default function App() {
     evaluatePair(selectedLeg1Id, selectedLeg2Id, profileKey, passengerBuffer);
   }
 
-  function handleBufferCommit() {
+  function handleBufferChange(next) {
+    const value = Math.max(0, Number(next) || 0);
+    setPassengerBuffer(value);
     if (selectedLeg1Id && selectedLeg2Id) {
-      evaluatePair(selectedLeg1Id, selectedLeg2Id, activeFogProfile, passengerBuffer);
+      evaluatePair(selectedLeg1Id, selectedLeg2Id, activeFogProfile, value);
     }
   }
 
@@ -496,6 +504,17 @@ export default function App() {
             <SkeletonView />
           ) : data ? (
             <>
+              {/* Above the fold: the railway journey board and the connection verdict together */}
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-[1.05fr_0.95fr] md:items-start">
+                <RailwayRoute journey={data.journey} evaluation={data.evaluation} lang={lang} />
+                <VerdictPanel
+                  evaluation={data.evaluation}
+                  journey={data.journey}
+                  lang={lang}
+                />
+              </div>
+
+              {/* Secondary demo harness lives after the passenger product */}
               {isDemo && (
                 <ScenarioStudio
                   data={data}
@@ -509,12 +528,12 @@ export default function App() {
                 />
               )}
 
-              <VerdictPanel evaluation={data.evaluation} lang={lang} />
-              <RailwayRoute journey={data.journey} evaluation={data.evaluation} />
-
-              {/* Split Leg 1 -> Leg 2 Train Selector + Destination + Buffer + Fog */}
+              {/* Passenger controls: trains, destination, fog, and extra platform-change time */}
               {!isDemo && leg1Trains.length > 0 && (
-                <section className="rounded-xl border border-[#D9D3C7] bg-[#EDE8DE] p-4 sm:p-5">
+                <section
+                  className="rounded-xl border border-[#D9D3C7] bg-[#EDE8DE] p-4 sm:p-5"
+                  aria-label={t("app.chooseTrains")}
+                >
                   <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#D8D1C4] pb-3">
                     <div>
                       <div className="font-mono text-[10px] font-bold tracking-[0.17em] text-[#9C4E36]">
@@ -530,6 +549,7 @@ export default function App() {
                       <span>LEG 02</span>
                     </div>
                   </div>
+
                   <div className="flex flex-wrap items-end gap-3">
                     <TrainSelect
                       label={t("app.train1")}
@@ -596,32 +616,6 @@ export default function App() {
                       />
                     </div>
 
-                    <div className="min-w-[190px] flex-1">
-                      <label
-                        htmlFor="passenger-buffer"
-                        className="mb-1 flex items-center justify-between text-[11px] font-medium text-[#697581]"
-                      >
-                        <span>{t("app.buffer")}</span>
-                        <span className="mono text-[#202C39]">+{passengerBuffer} min</span>
-                      </label>
-                      <input
-                        id="passenger-buffer"
-                        type="range"
-                        min="0"
-                        max="30"
-                        step="5"
-                        value={passengerBuffer}
-                        onChange={(e) => setPassengerBuffer(Number(e.target.value))}
-                        onPointerUp={handleBufferCommit}
-                        onTouchEnd={handleBufferCommit}
-                        onKeyUp={handleBufferCommit}
-                        onBlur={handleBufferCommit}
-                        disabled={pending}
-                        aria-valuetext={`${passengerBuffer} minutes`}
-                        className="h-[46px] w-full cursor-pointer accent-[#C65D3A]"
-                      />
-                    </div>
-
                     <button
                       type="button"
                       onClick={() => setModalOpen(true)}
@@ -631,6 +625,70 @@ export default function App() {
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       {t("app.customTrain")}
                     </button>
+                  </div>
+
+                  <div className="mt-4 rounded-lg border border-[#D8D1C4] bg-white p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <label
+                          htmlFor="passenger-buffer"
+                          className="font-display text-sm font-semibold text-[#17382D]"
+                        >
+                          {t("app.buffer")}
+                        </label>
+                        <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-[#59665F]">
+                          {t("app.bufferHint")}
+                        </p>
+                      </div>
+                      <div className="mono rounded-md border border-[#D8D1C4] bg-[#F3EBDD] px-2.5 py-1 text-xs font-semibold text-[#202C39]">
+                        {t("app.bufferValue", { mins: passengerBuffer })}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+                      <input
+                        id="passenger-buffer"
+                        type="range"
+                        min="0"
+                        max="30"
+                        step="5"
+                        value={passengerBuffer}
+                        onChange={(e) => handleBufferChange(e.target.value)}
+                        disabled={pending}
+                        aria-valuetext={`${passengerBuffer} minutes`}
+                        className="h-3 w-full flex-1 cursor-pointer accent-[#C65D3A] sm:min-w-[220px]"
+                      />
+                      <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label={t("app.buffer")}
+                      >
+                        {[0, 10, 20, 30].map((mins) => {
+                          const selected = passengerBuffer === mins;
+                          return (
+                            <button
+                              key={mins}
+                              type="button"
+                              onClick={() => handleBufferChange(mins)}
+                              disabled={pending}
+                              aria-pressed={selected}
+                              aria-label={
+                                mins === 0
+                                  ? t("app.bufferNoExtra")
+                                  : t("app.bufferAddAria", { mins })
+                              }
+                              className={`mono min-h-[44px] min-w-[58px] rounded-md border px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                                selected
+                                  ? "border-[#C65D3A] bg-[#C65D3A] text-white"
+                                  : "border-[#D8D1C4] bg-white text-[#202C39] hover:border-[#C65D3A]"
+                              }`}
+                            >
+                              {mins === 0 ? "0 min" : `+${mins} min`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </section>
               )}

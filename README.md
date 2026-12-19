@@ -34,7 +34,11 @@ Given two legs of a journey, KUHASA tracks **both** trains, including how old ea
 
 Seven reproducible fixtures cover the state space: `safe`, `watch`, `high_risk`, `patchy`, `missed`, `onward_delay`, `uncertain`.
 
-In the passenger view you can change the incoming train, onward destination, time-of-day fog profile, and extra transfer buffer; each change re-evaluates a fresh backend result. Each browser tab gets its own isolated demo journey (`demo-<16 hex>`) in Scenario Studio so visitors never overwrite each other. The UI also ships with an English/हिंदी toggle, a low-light "3 AM" view, a live freshness countdown, and period re-evaluation every 60 seconds while viewing the passenger journey.
+In the passenger view the **journey board and connection verdict sit together above the fold**, followed by the train pickers, a clear **Extra time to change platforms** control, and the evidence sections. Each train shows the age of its last update (older updates widen uncertainty instead of making the estimate look more certain), and the probability distribution lives inside the expandable **Technical notes** section. On ALERT, the next action and simulated backup train appear directly in the verdict card.
+
+Changing the incoming train, onward destination, time-of-day fog profile, or extra platform-change time re-evaluates a fresh backend result immediately. Pair exploration (`POST /api/pair/evaluate`) is **stateless**: it computes a result without creating or mutating a shared journey row and never triggers an alert or SNS side effect, so two visitors checking the same pair cannot affect each other. Each browser tab gets its own isolated demo journey (`demo-<16 hex>`); opening `/demo` directly bootstraps that tab's session on first load. In Scenario Studio, fixture switches and the self-check sit below the passenger verdict, and the decision trace / raw JSON stay collapsed as a secondary tool for reviewers.
+
+The UI also ships with an English/हिंदी toggle, a low-light "3 AM" view, a live freshness countdown, and periodic re-evaluation every 60 seconds while viewing the default passenger journey. Origin departure time is shown only when supplied by journey data; it is omitted rather than defaulted.
 
 ### One walk-through: PATCHY
 
@@ -62,6 +66,52 @@ Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-min
 4. **Verifiable fallback selection.** On ALERT, `pick_fallback` chooses the earliest seeded hub service departing at or after `scheduled_leg1_arrival + (μ₁ + 1.282 × σ₁) + transfer_buffer`, excluding the original onward train.
 5. **Alerts only on meaningful transitions.** `ALERT#` history records only status changes; SNS uses a DynamoDB conditional update so a repeated ALERT/UNCERTAIN evaluation does not re-notify. Returning to SAFE/WATCH clears the claim. If `sns.publish` fails, the claim is reverted and logged so a later evaluation retries instead of silently losing the alert.
 6. **Bedrock labels itself honestly.** The explanation response carries `explanation_source: "bedrock" | "template"`. The UI shows "Bedrock Nova Lite" only when Nova Lite actually produced text that passed a deterministic output check (length, required closing sentence, status and percentage consistency), using short connect/read timeouts and no retry storm. Otherwise it shows "Template fallback". Explanations are cached by a hash of the exact facts. The explanation cannot change risk, Cedar outcomes, or the fallback.
+
+## Architecture at a glance
+
+```text
+                         ┌──────────────────────────────────────────────────────┐
+  Browser (React + Vite) │  Passenger view  /  Scenario Studio (/demo)          │
+  CloudFront + S3        │  journey board + verdict above the fold              │
+                         └───────────────────────┬──────────────────────────────┘
+                                                 │ same-origin /api/*
+                                                 ▼
+                                   ┌───────────────────────────┐
+                                   │ API Gateway (HTTP API)    │
+                                   └─────────────┬─────────────┘
+                                                 ▼
+                 ┌──────────────────────────────────────────────────────────────┐
+                 │ AWS Lambda (container image): FastAPI + Mangum               │
+                 │  /api/journey, /api/trains, /api/pair/evaluate (stateless),  │
+                 │  /api/verify, /api/health                                     │
+                 │                                                              │
+                 │  data-quality gate ─▶ risk engine ─▶ Cedar policy gate       │
+                 │                                     │                        │
+                 │                                     ├─▶ fallback selection   │
+                 │                                     └─▶ explanation          │
+                 │                                          ├─ Bedrock Nova Lite │
+                 │                                          └─ template fallback │
+                 └───────┬───────────────────────┬──────────────────┬───────────┘
+                         │                       │                  │
+                         ▼                       ▼                  ▼
+              ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐
+              │ DynamoDB         │   │ Amazon SNS topic │   │ Amazon Bedrock   │
+              │ journeys, latest │   │ alert email on   │   │ Nova Lite        │
+              │ evaluation,      │   │ status transition│   │ (explanation    │
+              │ ALERT# history   │   │ (confirmed subs) │   │ only)           │
+              └──────────────────┘   └──────────────────┘   └──────────────────┘
+                         ▲
+                         │ evaluate every 5 minutes
+              ┌──────────┴────────────────────────────┐
+              │ EventBridge rule ─▶ worker Lambda     │
+              │ (same container image, handler.py)    │
+              │ failure retries x2 ─▶ SQS DLQ         │
+              │                         └─▶ CloudWatch │
+              │                             alarm       │
+              └───────────────────────────────────────┘
+```
+
+Request flow for the main passenger decision: `GET /api/trains` and `GET /api/journey/demo-1` load the seeded journey; any picker or **Extra time to change platforms** change sends one `POST /api/pair/evaluate`, which runs data-quality checks → risk engine → Cedar → fallback → explanation (Bedrock or template) and returns the updated verdict. The tracked journey's `POST /api/journey/{id}/fixture/{name}` / evaluate path records `ALERT#` transitions and publishes to SNS only when status changes class; the pair explorer has no persistence or publishing side effects.
 
 ## Where AWS fits
 
@@ -125,7 +175,7 @@ npm ci
 npm run dev        # http://localhost:5173  ( /demo for Scenario Studio )
 ```
 
-`DISABLE_BEDROCK=1` is optional locally: without it the backend tries Bedrock with default AWS credentials, short timeouts, and falls back to the template (clearly labelled). Local state is stored in `backend/local_state.json` (gitignored); tests use per-test temporary files and never touch it. Demo Mode creates `demo-<16 hex>` per browser tab; the EventBridge worker and passenger default use `demo-1`. `POST /api/journey/<id>/reset` restores SAFE and clears that journey's alerts and local SNS log.
+`DISABLE_BEDROCK=1` is optional locally: without it the backend tries Bedrock with default AWS credentials, short timeouts, and falls back to the template (clearly labelled). Local state is stored in `backend/local_state.json` (gitignored); tests use per-test temporary files and never touch it. Demo Mode creates `demo-<16 hex>` per browser tab; opening `/demo` directly resets that tab's session on load, and the EventBridge worker and passenger default use `demo-1`. `POST /api/journey/<id>/reset` restores SAFE and clears that journey's alerts and local SNS log. What-if pair changes from the passenger controls call the stateless `POST /api/pair/evaluate` and do not create or mutate stored journeys or alerts.
 
 ## Deploy to AWS (CDK)
 
@@ -165,9 +215,9 @@ The EventBridge worker evaluates the default journey every 5 minutes; repeated i
 ```bash
 cd backend
 python test_engine.py    # 7/7 deterministic fixtures, exact Cedar reason sets
-python -m pytest -q      # 42 tests: API flow, isolation, boundaries, seed integrity, Bedrock validation, alert lifecycle
+python -m pytest -q      # 43 tests: API flow, isolation, boundaries, seed integrity, Bedrock validation, alert lifecycle, stateless pair isolation
 cd ../frontend
-npm test                 # Vitest + Testing Library: reasons, components, accessibility, app session flow
+npm test                 # 32 Vitest + Testing Library tests: reasons, dropdowns, components, accessibility, app session flow
 npm run build            # production bundle
 ```
 

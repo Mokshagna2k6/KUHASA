@@ -13,7 +13,7 @@ export function AlternativeCard({ journey, evaluation, lang = "en" }) {
   const t = (key, vars) => translate(lang, key, vars);
 
   return (
-    <section className="rail-section p-5 sm:p-7">
+    <section id="alternative-plan" className="rail-section scroll-mt-24 p-5 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E7E3DA] pb-4">
         <div>
           <div className="mb-2 font-mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">

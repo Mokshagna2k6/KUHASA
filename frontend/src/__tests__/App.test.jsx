@@ -181,6 +181,7 @@ function mockFetch(url, options = {}) {
     const body = parsedBody || {};
     const isAgc = body.leg2_id === "l2-14163";
     const isFog = body.fog_profile === "dense_night";
+    const isBuffer = (body.passenger_buffer_mins || 0) >= 10;
     return jsonRes({
       journey: {
         ...JOURNEY,
@@ -193,11 +194,19 @@ function mockFetch(url, options = {}) {
       },
       evaluation: {
         ...SAFE_EVALUATION,
-        status: isAgc || isFog ? "WATCH" : "SAFE",
+        status: isBuffer ? "ALERT" : isAgc || isFog ? "WATCH" : "SAFE",
         risk: {
           ...SAFE_EVALUATION.risk,
-          risk_percentage: isFog ? 38.5 : isAgc ? 40.1 : 2.8,
+          risk_percentage: isBuffer ? 51.2 : isFog ? 38.5 : isAgc ? 40.1 : 2.8,
         },
+        fallback: isBuffer
+          ? {
+              label: "Next Delhi-bound express, 04:40 (simulated)",
+              dep_min: 280,
+              mode: "train",
+              required_earliest_dep_min: 242.2,
+            }
+          : null,
       },
       alerts: [],
       sns_log: [],
@@ -312,6 +321,51 @@ describe("App demo-mode session flow", () => {
     );
     expect(fogTrigger).toHaveTextContent("03:00 IST — Dense Winter Fog");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("bootstraps this tab's demo session when /demo is opened directly", async () => {
+    window.history.pushState({}, "", "/demo");
+    render(<App />);
+
+    expect(await screen.findByText("Scenario Studio")).toBeInTheDocument();
+    expect(screen.getByText("CONNECTION SIGNAL")).toBeInTheDocument();
+    await waitFor(() => expect(sessionId).toMatch(/^demo-[a-z0-9]{16}$/));
+    expect(
+      calls.some(
+        (c) => c.url === `/api/journey/${sessionId}/reset` && c.method === "POST"
+      )
+    ).toBe(true);
+    expect(calls.some((c) => c.url === "/api/journey/demo-1")).toBe(false);
+    expect(await screen.findByRole("button", { name: /^SAFE/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("adds extra time to change platforms and re-evaluates immediately", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText("Your connection is on track.")).toBeInTheDocument();
+    expect(screen.getByText("Extra time to change platforms")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add 30 extra minutes to change platforms" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.url === "/api/pair/evaluate" &&
+            c.method === "POST" &&
+            c.body?.passenger_buffer_mins === 30
+        )
+      ).toBe(true)
+    );
+    expect(
+      screen.getByRole("button", { name: "Add 30 extra minutes to change platforms" })
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("Consider an alternative train.")).toBeInTheDocument();
+    expect(screen.getByText("NEXT ACTION")).toBeInTheDocument();
+    expect(screen.getAllByText(/Next Delhi-bound express, 04:40/).length).toBeGreaterThan(0);
   });
 
   it("shows production-safe retry copy and retries the failed request", async () => {

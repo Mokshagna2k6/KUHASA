@@ -4,8 +4,11 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AddJourneyModal } from "../AddJourneyModal.jsx";
+import { HowItWorks } from "../HowItWorks.jsx";
+import { RailwayRoute } from "../RailwayRoute.jsx";
 import { RiskEvidence } from "../RiskEvidence.jsx";
 import { ScenarioStudio } from "../ScenarioStudio.jsx";
+import { TrainSelect } from "../TrainSelect.jsx";
 import { VerdictPanel } from "../VerdictPanel.jsx";
 
 const BASE_EVALUATION = {
@@ -58,16 +61,45 @@ const JOURNEY = {
 };
 
 describe("VerdictPanel", () => {
-  it("renders the deterministic reason, risk metrics, and distribution near the verdict", () => {
-    render(<VerdictPanel evaluation={BASE_EVALUATION} lang="en" />);
+  it("renders the verdict, reason and metrics without the technical distribution", () => {
+    render(<VerdictPanel evaluation={BASE_EVALUATION} journey={JOURNEY} lang="en" />);
 
     expect(screen.getByText("Consider an alternative train.")).toBeInTheDocument();
     expect(screen.getByText("44.3%")).toBeInTheDocument();
     expect(screen.getByText(/Recommendation withheld/i)).toBeInTheDocument();
     expect(screen.getByText(/the last update is 45 min old/i)).toBeInTheDocument();
+    // The probability distribution lives in the expandable technical section instead.
     expect(
-      screen.getByRole("img", { name: /Missed connection probability distribution/i })
-    ).toBeInTheDocument();
+      screen.queryByRole("img", { name: /Missed connection probability distribution/i })
+    ).not.toBeInTheDocument();
+    // Template explanations are labelled honestly on the main verdict.
+    expect(screen.getByText("Template fallback")).toBeInTheDocument();
+    expect(screen.getByText(/No seeded alternative departs/i)).toBeInTheDocument();
+  });
+
+  it("shows the next action and backup train immediately on ALERT", () => {
+    render(
+      <VerdictPanel
+        evaluation={{
+          ...BASE_EVALUATION,
+          fallback: {
+            label: "Next Delhi-bound express, 04:40 (simulated)",
+            dep_min: 280,
+            mode: "train",
+            required_earliest_dep_min: 242.2,
+          },
+        }}
+        journey={JOURNEY}
+        lang="en"
+      />
+    );
+    expect(screen.getByText("NEXT ACTION")).toBeInTheDocument();
+    expect(screen.getByText(/Backup train: Next Delhi-bound express, 04:40/)).toBeInTheDocument();
+    expect(screen.getByText(/departs Kanpur Central \(CNB\) at 04:40/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View backup plan" })).toHaveAttribute(
+      "href",
+      "#alternative-plan"
+    );
   });
 
   it("does not imply a probability when data quality blocks the estimate", () => {
@@ -85,6 +117,84 @@ describe("VerdictPanel", () => {
     expect(screen.getByText("Confirm connection status with station staff.")).toBeInTheDocument();
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getByText(/Required train data is missing/i)).toBeInTheDocument();
+  });
+});
+
+describe("RailwayRoute", () => {
+  it("omits an unsupplied origin departure instead of fabricating 22:30 and shows update ages", () => {
+    render(<RailwayRoute journey={JOURNEY} evaluation={BASE_EVALUATION} lang="en" />);
+
+    expect(screen.getByText("TRANSFER TIMELINE")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled arrival")).toBeInTheDocument();
+    expect(screen.getByText("Estimated arrival")).toBeInTheDocument();
+    expect(screen.getByText("Time to change platforms")).toBeInTheDocument();
+    expect(screen.getByText("Estimated departure")).toBeInTheDocument();
+    expect(screen.queryByText(/22:30/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/DEP 22:30/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/UPDATED 45 MIN AGO/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/UPDATED 2 MIN AGO/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Older updates widen the uncertainty range/)).toBeInTheDocument();
+  });
+
+  it("shows the origin departure only when journey data supplies it", () => {
+    render(
+      <RailwayRoute
+        journey={{ ...JOURNEY, leg1_dep_min: 1320 }}
+        evaluation={BASE_EVALUATION}
+        lang="en"
+      />
+    );
+    expect(screen.getAllByText(/DEP 22:00/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("HowItWorks", () => {
+  it("keeps the probability distribution inside an expandable technical section", async () => {
+    const user = userEvent.setup();
+    render(<HowItWorks evaluation={BASE_EVALUATION} lang="en" />);
+
+    expect(
+      screen.queryByRole("img", { name: /Missed connection probability distribution/i })
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /How KUHASA checks a connection/i }));
+    expect(
+      screen.getByRole("img", { name: /Missed connection probability distribution/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText("stale-data-moderate-risk")).toBeInTheDocument();
+    expect(screen.getByText("Template fallback", { selector: "span" })).toBeInTheDocument();
+  });
+});
+
+describe("TrainSelect", () => {
+  it("shows each train's last update age in the trigger and options", async () => {
+    const user = userEvent.setup();
+    const trains = [
+      {
+        id: "l2-12301",
+        train: "12301 Howrah Rajdhani",
+        from_code: "CNB",
+        from_name: "Kanpur Central",
+        to_code: "NDLS",
+        to_name: "New Delhi",
+        dep_min: 235,
+        age: 2,
+      },
+    ];
+    render(
+      <TrainSelect
+        label="Train 2"
+        trains={trains}
+        selectedId={trains[0].id}
+        onSelect={() => {}}
+        timeField="dep_min"
+        timeLabel="Dep"
+        lang="en"
+      />
+    );
+    expect(screen.getByText(/update 2m ago/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /12301 Howrah Rajdhani/ }));
+    expect(screen.getAllByText(/update 2m ago/).length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -180,6 +290,30 @@ describe("ScenarioStudio", () => {
     const row = screen.getByRole("rowheader", { name: "patchy" });
     expect(row).toHaveAttribute("scope", "row");
     expect(within(table).getByText("PASS")).toBeInTheDocument();
+  });
+
+  it("keeps the technical trace and raw JSON collapsed behind a secondary toggle", async () => {
+    const user = userEvent.setup();
+    render(
+      <ScenarioStudio
+        data={data}
+        activeFixture="patchy"
+        onSelectFixture={() => {}}
+        onRunSweep={() => {}}
+        sweepState={{ status: "idle", message: "", results: null, allPassed: null }}
+        busy={false}
+        healthMode="local"
+      />
+    );
+    expect(screen.queryByText("Decision execution trace")).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: /Show technical trace & raw JSON/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Decision execution trace")).toBeInTheDocument();
+    expect(screen.getByText("Technical JSON inspector")).toBeInTheDocument();
+    expect(screen.getByText(/DENIED \(stale-data-moderate-risk\)/)).toBeInTheDocument();
   });
 });
 

@@ -24,6 +24,12 @@ const EN = {
   "verdict.spareTime": "Estimated spare transfer time",
   "verdict.unavailable": "Unavailable",
   "verdict.why": "WHY",
+  "verdict.nextAction": "NEXT ACTION",
+  "verdict.nextActionFallback":
+    "Backup train: {label} · departs {station} ({code}) at {time}",
+  "verdict.nextActionNone":
+    "No seeded alternative departs after the P90 arrival estimate. Confirm with station staff.",
+  "verdict.viewBackup": "View backup plan",
   "verdict.SAFE.headline": "Your connection is on track.",
   "verdict.SAFE.summary": "The selected timetable and recent updates leave a workable transfer margin.",
   "verdict.WATCH.headline": "Monitor this transfer closely.",
@@ -49,6 +55,7 @@ const EN = {
   "evidence.delayLabel": "1. Incoming train delay",
   "evidence.delayDesc":
     "Reported arrival delay for {train} relative to its scheduled {time} arrival.",
+  "evidence.delayDescNoTime": "Reported arrival delay for {train}.",
   "evidence.ageLabel": "2. Age of last location update",
   "evidence.ageStatus": "Status: {band}.",
   "evidence.ageRule":
@@ -129,15 +136,40 @@ const EN = {
   "app.destinationAria": "Choose where the onward train should take you",
   "app.fog": "Fog conditions (simulation)",
   "app.fogBaseline": "Baseline schedule",
-  "app.buffer": "Extra transfer buffer",
+  "app.buffer": "Extra time to change platforms",
+  "app.bufferHint":
+    "More time to walk between platforms makes the connection easier. Changing this re-checks your connection immediately.",
+  "app.bufferValue": "+{mins} min",
+  "app.bufferNoExtra": "No extra time",
+  "app.bufferAddAria": "Add {mins} extra minutes to change platforms",
   "app.customTrain": "Custom train",
   "select.noOnward": "No onward trains available",
   "select.search": "Search train or station…",
   "select.noMatch": "No matching trains",
+  "select.age": "update {age}m ago",
 
-  "studio.eyebrow": "SCENARIO CONTROL · /DEMO",
+  "board.timeline": "TRANSFER TIMELINE",
+  "board.schedArr": "Scheduled arrival",
+  "board.estArr": "Estimated arrival",
+  "board.reqTransfer": "Time to change platforms",
+  "board.estDep": "Estimated departure",
+  "board.reqTransferValue": "At least {mins} min",
+  "board.extraTime": "incl. +{mins} min extra",
+  "board.onSchedule": "on schedule",
+  "board.late": "+{mins} min late",
+  "board.updated": "UPDATED {age} MIN AGO",
+  "board.updatedUnavailable": "UPDATE AGE UNAVAILABLE",
+  "board.ageNote":
+    "Older updates widen the uncertainty range instead of making the estimate more certain.",
+
+  "studio.eyebrow": "SECONDARY DEMO TOOL · /DEMO",
   "studio.title": "Scenario Studio",
-  "studio.subtitle": "Change the conditions and watch the route, connection advice, and safety checks update from the backend result.",
+  "studio.subtitle":
+    "Optional harness for reviewers: switch the seeded scenario or run the engine self-check. The passenger verdict above updates.",
+  "studio.traceToggle": "Show technical trace & raw JSON",
+  "studio.traceHide": "Hide technical trace & raw JSON",
+  "studio.traceHint":
+    "Advanced detail for reviewers — the journey board and verdict above stay the primary view.",
   "studio.runSweep": "Run Sweep",
   "studio.runningSweep": "Running Sweep…",
   "studio.sweepTitle": "ENGINE SELF-CHECK",
@@ -235,6 +267,12 @@ const HI = {
   "verdict.spareTime": "अनुमानित बचा ट्रांसफर समय",
   "verdict.unavailable": "उपलब्ध नहीं",
   "verdict.why": "कारण",
+  "verdict.nextAction": "अगला कदम",
+  "verdict.nextActionFallback":
+    "वैकल्पिक ट्रेन: {label} · {station} ({code}) से {time} पर प्रस्थान",
+  "verdict.nextActionNone":
+    "P90 आगमन अनुमान के बाद कोई सीडेड विकल्प प्रस्थान नहीं करता। स्टेशन कर्मचारियों से पुष्टि करें।",
+  "verdict.viewBackup": "वैकल्पिक योजना देखें",
   "verdict.SAFE.headline": "आपका कनेक्शन सही रास्ते पर है।",
   "verdict.SAFE.summary": "चुनी गई समय-सारिणी और हाल के अपडेट पर्याप्त ट्रांसफर समय देते हैं।",
   "verdict.WATCH.headline": "इस ट्रांसफर पर करीब से नज़र रखें।",
@@ -260,6 +298,7 @@ const HI = {
   "evidence.delayLabel": "1. आने वाली ट्रेन की देरी",
   "evidence.delayDesc":
     "{train} की निर्धारित {time} आगमन तुलना में रिपोर्ट की गई आगमन देरी।",
+  "evidence.delayDescNoTime": "{train} की रिपोर्ट की गई आगमन देरी।",
   "evidence.ageLabel": "2. अंतिम लोकेशन अपडेट की आयु",
   "evidence.ageStatus": "स्थिति: {band}।",
   "evidence.ageRule":
@@ -340,15 +379,40 @@ const HI = {
   "app.destinationAria": "चुनें कि आगे की ट्रेन आपको कहाँ ले जाए",
   "app.fog": "कोहरे की स्थिति (सिम्युलेशन)",
   "app.fogBaseline": "आधार समय-सारिणी",
-  "app.buffer": "अतिरिक्त ट्रांसफर बफ़र",
+  "app.buffer": "प्लेटफ़ॉर्म बदलने का अतिरिक्त समय",
+  "app.bufferHint":
+    "प्लेटफ़ॉर्म के बीच चलने के लिए अधिक समय कनेक्शन आसान बनाता है। इसे बदलते ही आपका कनेक्शन तुरंत दोबारा जाँचा जाता है।",
+  "app.bufferValue": "+{mins} मिनट",
+  "app.bufferNoExtra": "कोई अतिरिक्त समय नहीं",
+  "app.bufferAddAria": "प्लेटफ़ॉर्म बदलने के लिए {mins} अतिरिक्त मिनट जोड़ें",
   "app.customTrain": "कस्टम ट्रेन",
   "select.noOnward": "आगे के लिए कोई ट्रेन उपलब्ध नहीं",
   "select.search": "ट्रेन या स्टेशन खोजें…",
   "select.noMatch": "कोई मेल खाती ट्रेन नहीं",
+  "select.age": "अपडेट {age} मिनट पहले",
 
-  "studio.eyebrow": "परिदृश्य नियंत्रण · /DEMO",
+  "board.timeline": "ट्रांसफर टाइमलाइन",
+  "board.schedArr": "निर्धारित आगमन",
+  "board.estArr": "अनुमानित आगमन",
+  "board.reqTransfer": "प्लेटफ़ॉर्म बदलने का समय",
+  "board.estDep": "अनुमानित प्रस्थान",
+  "board.reqTransferValue": "कम से कम {mins} मिनट",
+  "board.extraTime": "+{mins} मिनट अतिरिक्त सहित",
+  "board.onSchedule": "समय पर",
+  "board.late": "+{mins} मिनट देरी",
+  "board.updated": "अपडेट {age} मिनट पहले",
+  "board.updatedUnavailable": "अपडेट की आयु उपलब्ध नहीं",
+  "board.ageNote":
+    "पुराने अपडेट अनुमान को अधिक निश्चित बनाने के बजाय अनिश्चितता का दायरा बढ़ाते हैं।",
+
+  "studio.eyebrow": "द्वितीयक डेमो टूल · /DEMO",
   "studio.title": "परिदृश्य स्टूडियो",
-  "studio.subtitle": "स्थितियाँ बदलें और देखें कि मार्ग, कनेक्शन सलाह और सुरक्षा जाँचें बैकएंड परिणाम से कैसे अपडेट होती हैं।",
+  "studio.subtitle":
+    "समीक्षकों के लिए वैकल्पिक टूल: सीडेड परिदृश्य बदलें या इंजन स्व-जाँच चलाएँ। ऊपर दिया यात्री निर्णय अपडेट होता है।",
+  "studio.traceToggle": "तकनीकी ट्रेस और रॉ JSON दिखाएँ",
+  "studio.traceHide": "तकनीकी ट्रेस और रॉ JSON छिपाएँ",
+  "studio.traceHint":
+    "समीक्षकों के लिए उन्नत विवरण — ऊपर का यात्रा बोर्ड और निर्णय मुख्य दृश्य रहते हैं।",
   "studio.runSweep": "स्वीप चलाएँ",
   "studio.runningSweep": "स्वीप चल रहा है…",
   "studio.sweepTitle": "इंजन स्व-जाँच",
