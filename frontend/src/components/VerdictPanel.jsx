@@ -32,7 +32,6 @@ export function VerdictPanel({ evaluation, journey, lang = "en" }) {
   const status = evaluation?.status || "UNCERTAIN";
   const risk = evaluation?.risk;
   const fallback = evaluation?.fallback;
-  const usedBedrock = evaluation?.explanation_source === "bedrock";
   const cfg = VERDICT_CONFIG[status] || VERDICT_CONFIG.UNCERTAIN;
   const Icon = cfg.icon;
   const t = (key, vars) => translate(lang, key, vars);
@@ -128,19 +127,8 @@ export function VerdictPanel({ evaluation, journey, lang = "en" }) {
         )}
 
         <div className="editorial-inset mt-4 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-mono text-[10px] font-bold tracking-[0.15em] text-[#9C4E36]">
-              {t("verdict.why")}
-            </div>
-            <span
-              className={`mono rounded border px-2 py-0.5 text-[10px] ${
-                usedBedrock
-                  ? "border-[#C65D3A]/35 bg-[#C65D3A]/10 text-[#9C4E36]"
-                  : "border-[#E7E3DA] bg-white text-[#697581]"
-              }`}
-            >
-              {usedBedrock ? t("how.badgeBedrock") : t("how.badgeTemplate")}
-            </span>
+          <div className="font-mono text-[10px] font-bold tracking-[0.15em] text-[#9C4E36]">
+            {t("verdict.why")}
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-[#202C39]">{reason}</p>
         </div>

@@ -266,6 +266,8 @@ describe("App demo-mode session flow", () => {
 
     await user.click(screen.getByRole("button", { name: /Switch language to Hindi/i }));
     expect(await screen.findByText("आपका कनेक्शन सही रास्ते पर है।")).toBeInTheDocument();
+    expect(screen.getAllByText("12559 शिव गंगा एक्सप्रेस").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("12301 हावड़ा राजधानी").length).toBeGreaterThan(0);
     expect(document.documentElement.lang).toBe("hi");
 
     // The header label is localized too, so match either language's theme toggle.
@@ -273,6 +275,21 @@ describe("App demo-mode session flow", () => {
     await user.click(themeBtn);
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("night"));
     expect(document.querySelector(".app-shell")).toHaveAttribute("data-theme", "night");
+  });
+
+  it("localizes destination names without changing station codes or selection", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText("Your connection is on track.");
+    await user.click(screen.getByRole("button", { name: /Switch language to Hindi/i }));
+    const destination = screen.getByRole("button", { name: "चुनें कि आगे की ट्रेन आपको कहाँ ले जाए" });
+    expect(destination).toHaveTextContent("नई दिल्ली (NDLS)");
+    await user.click(destination);
+    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "आगरा कैंट (AGC)" }));
+    expect(destination).toHaveTextContent("आगरा कैंट (AGC)");
+    await user.click(screen.getByRole("button", { name: /Switch language to English/i }));
+    expect(screen.getByRole("button", { name: "Choose where the onward train should take you" }))
+      .toHaveTextContent("Agra Cantt (AGC)");
   });
 
   it("switches destination and fog conditions through the custom dropdowns", async () => {

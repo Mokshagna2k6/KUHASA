@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, Search, TrainFront } from "lucide-react";
 import { formatMinsToClock } from "../utils/format.js";
 import { translate } from "../utils/i18n.js";
+import { trainName } from "../utils/trainNames.js";
+import { stationName } from "../utils/stations.js";
 
 export function TrainSelect({
   label,
@@ -35,6 +37,7 @@ export function TrainSelect({
     const q = query.toLowerCase();
     return (
       train.train.toLowerCase().includes(q) ||
+      trainName(train.train, lang).toLowerCase().includes(q) ||
       train.from_code.toLowerCase().includes(q) ||
       train.to_code.toLowerCase().includes(q) ||
       train.from_name.toLowerCase().includes(q) ||
@@ -65,7 +68,7 @@ export function TrainSelect({
       >
         {selected ? (
           <div className="min-w-0">
-            <div className="truncate font-semibold text-[#17382D]">{selected.train}</div>
+            <div className="truncate font-semibold text-[#17382D]">{trainName(selected.train, lang)}</div>
             <div className="mono mt-0.5 text-[10px] text-[#69736B]">
               {selected.from_code} → {selected.to_code} • {timeLabel}{" "}
               {formatMinsToClock(selected[timeField])}
@@ -117,9 +120,9 @@ export function TrainSelect({
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-medium text-[#17382D]">{train.train}</div>
+                      <div className="truncate font-medium text-[#17382D]">{trainName(train.train, lang)}</div>
                       <div className="mono mt-0.5 text-[10px] text-[#69736B]">
-                        {train.from_code} ({train.from_name}) → {train.to_code} ({train.to_name})
+                        {train.from_code} ({stationName(train.from_code, train.from_name, lang)}) → {train.to_code} ({stationName(train.to_code, train.to_name, lang)})
                       </div>
                     </div>
                     <span className="mono shrink-0 text-right text-[11px] text-[#697581]">

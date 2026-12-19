@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { formatMinsToClock } from "../utils/format.js";
 import { translate } from "../utils/i18n.js";
+import { trainName } from "../utils/trainNames.js";
 
 export function AlternativeCard({ journey, evaluation, lang = "en" }) {
   const [expanded, setExpanded] = useState(false);
@@ -98,7 +99,7 @@ export function AlternativeCard({ journey, evaluation, lang = "en" }) {
         <p className="mt-5 text-sm text-[#697581]">{t("alt.withheld")}</p>
       ) : (
         <p className="mt-5 text-sm text-[#26765A]">
-          {t("alt.viable", { train: journey?.leg2_train })}
+          {t("alt.viable", { train: trainName(journey?.leg2_train, lang) })}
         </p>
       )}
     </section>

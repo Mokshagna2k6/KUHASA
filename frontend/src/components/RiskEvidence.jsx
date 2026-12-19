@@ -1,6 +1,7 @@
 import React from "react";
 import { formatMinsToClock } from "../utils/format.js";
 import { translate } from "../utils/i18n.js";
+import { trainName } from "../utils/trainNames.js";
 
 function bandForAge(age) {
   if (age == null || age < 0) return "MISSING";
@@ -75,10 +76,10 @@ export function RiskEvidence({ journey, evaluation, lang = "en", now }) {
           <p className="mt-2 text-xs leading-relaxed text-[#697581]">
             {hasSchedArr
               ? t("evidence.delayDesc", {
-                  train: journey?.leg1_train,
+                  train: trainName(journey?.leg1_train, lang),
                   time: formatMinsToClock(journey.leg1_arr_min),
                 })
-              : t("evidence.delayDescNoTime", { train: journey?.leg1_train })}
+              : t("evidence.delayDescNoTime", { train: trainName(journey?.leg1_train, lang) })}
           </p>
         </div>
 

@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { apiFetch } from "./api.js";
 import { getDemoSessionId } from "./session.js";
 import { loadLang, storeLang, translate } from "./utils/i18n.js";
+import { stationName } from "./utils/stations.js";
 import { AddJourneyModal } from "./components/AddJourneyModal.jsx";
 import { DropdownSelect } from "./components/DropdownSelect.jsx";
 import { AlternativeCard } from "./components/AlternativeCard.jsx";
@@ -577,7 +578,7 @@ export default function App() {
                         disabled={pending || destinations.length === 0}
                         options={destinations.map((d) => ({
                           value: d.code,
-                          label: `${d.name} (${d.code})`,
+                          label: `${stationName(d.code, d.name, lang)} (${d.code})`,
                         }))}
                       />
                     </div>

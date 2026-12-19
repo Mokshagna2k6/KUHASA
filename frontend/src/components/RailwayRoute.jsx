@@ -2,6 +2,7 @@ import React from "react";
 import { ArrowRight, Clock3, TrainFront } from "lucide-react";
 import { formatMinsToClock } from "../utils/format.js";
 import { translate } from "../utils/i18n.js";
+import { trainName } from "../utils/trainNames.js";
 
 function numOrNull(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -77,8 +78,9 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
   const originDep = numOrNull(journey.leg1_dep_min);
   const d1 = numOrNull(journey.leg1_delay_mean) ?? 0;
   const d2 = numOrNull(journey.leg2_delay_mean) ?? 0;
-  const estArr = schedArr == null ? null : schedArr + d1;
-  const estDep = schedDep == null ? null : schedDep + d2;
+  const canEstimate = evaluation?.status !== "UNCERTAIN" && evaluation?.data_quality?.usable !== false;
+  const estArr = !canEstimate || schedArr == null ? null : schedArr + d1;
+  const estDep = !canEstimate || schedDep == null ? null : schedDep + d2;
   const baseBuf = numOrNull(journey.min_transfer_mins);
   const extraBuf = numOrNull(journey.passenger_buffer_mins) ?? 0;
   const totalBuf = baseBuf == null ? null : baseBuf + extraBuf;
@@ -97,8 +99,8 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
     {
       label: t("board.estArr"),
       value: clockOrDash(estArr),
-      sub: d1 > 0 ? t("board.late", { mins: d1 }) : t("board.onSchedule"),
-      highlight: d1 > 0,
+      sub: !canEstimate ? t("board.estimateUnavailable") : d1 > 0 ? t("board.late", { mins: d1 }) : t("board.onSchedule"),
+      highlight: canEstimate && d1 > 0,
     },
     {
       label: t("board.reqTransfer"),
@@ -110,10 +112,10 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
       label: t("board.estDep"),
       value: clockOrDash(estDep),
       sub:
-        schedDep == null
+        !canEstimate || schedDep == null
           ? null
           : `${clockOrDash(schedDep)}${d2 > 0 ? ` · ${t("board.late", { mins: d2 })}` : ""}`,
-      highlight: d2 > 0,
+      highlight: canEstimate && d2 > 0,
     },
   ];
 
@@ -194,7 +196,7 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
               <span className="text-sm text-[#D4DFD6]">{journey.origin_name || "Varanasi Jn"}</span>
             </div>
             <div className="mt-3 border-l-2 border-[#E2764C] pl-3">
-              <div className="text-sm font-medium text-white">{journey.leg1_train}</div>
+              <div className="text-sm font-medium text-white">{trainName(journey.leg1_train, lang)}</div>
               <div className="mono mt-1 text-xs text-[#C8D6CC]">
                 {originDep != null && (
                   <>
@@ -203,7 +205,7 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
                 )}
                 ARR {clockOrDash(schedArr)}
               </div>
-              <div className="mt-1 font-mono text-[11px] text-[#F1B98F]">+{d1} MIN INCOMING DELAY</div>
+              <div className="mt-1 font-mono text-[11px] text-[#F1B98F]">{canEstimate ? `+${d1} MIN INCOMING DELAY` : t("board.estimateUnavailable")}</div>
               <UpdateAge age={age1} band={band1} lang={lang} />
             </div>
           </div>
@@ -234,10 +236,10 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
               <span className="font-mono text-2xl font-semibold tracking-tight">{journey.destination_station || "NDLS"}</span>
             </div>
             <div className="mt-3 border-r-2 border-white/50 pr-3">
-              <div className="text-sm font-medium text-white">{journey.leg2_train}</div>
+              <div className="text-sm font-medium text-white">{trainName(journey.leg2_train, lang)}</div>
               <div className="mono mt-1 text-xs text-[#C8D6CC]">
                 DEP {clockOrDash(schedDep)} <span className="mx-1 text-white/35">·</span>{" "}
-                {d2 > 0 ? `+${d2} MIN DELAY` : "ON TIME"}
+                {!canEstimate ? t("board.estimateUnavailable") : d2 > 0 ? `+${d2} MIN DELAY` : "ON TIME"}
               </div>
               <div className="flex justify-end">
                 <UpdateAge age={age2} band={band2} lang={lang} />
@@ -252,9 +254,9 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
           <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-[#E2764C] bg-[#17382D]" />
           <div className="font-mono text-[10px] tracking-[0.16em] text-[#E9A16E]">ORIGIN · {journey.origin_station || "BSB"}</div>
           <div className="mt-1 text-sm font-semibold">{journey.origin_name || "Varanasi Jn"}</div>
-          <div className="mt-1 text-xs text-[#C8D6CC]">{journey.leg1_train}</div>
+          <div className="mt-1 text-xs text-[#C8D6CC]">{trainName(journey.leg1_train, lang)}</div>
           <div className="mono mt-1 text-[11px] text-[#F1B98F]">
-            {originDep != null ? `Dep ${clockOrDash(originDep)} · ` : ""}+{d1} min delay
+            {originDep != null ? `Dep ${clockOrDash(originDep)} · ` : ""}{canEstimate ? `+${d1} min delay` : t("board.estimateUnavailable")}
           </div>
           <UpdateAge age={age1} band={band1} lang={lang} />
         </div>
@@ -271,9 +273,9 @@ export function RailwayRoute({ journey, evaluation, lang = "en" }) {
           <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-[#F3EBDD] bg-[#17382D]" />
           <div className="font-mono text-[10px] tracking-[0.16em] text-[#C8D6CC]">DESTINATION · {journey.destination_station || "NDLS"}</div>
           <div className="mt-1 text-sm font-semibold">{journey.destination_name || "New Delhi"}</div>
-          <div className="mt-1 text-xs text-[#C8D6CC]">{journey.leg2_train}</div>
+          <div className="mt-1 text-xs text-[#C8D6CC]">{trainName(journey.leg2_train, lang)}</div>
           <div className="mono mt-1 text-[11px] text-[#C8D6CC]">
-            Dep {clockOrDash(schedDep)} · {d2 > 0 ? `+${d2} min delay` : "On time"}
+            Dep {clockOrDash(schedDep)} · {!canEstimate ? t("board.estimateUnavailable") : d2 > 0 ? `+${d2} min delay` : "On time"}
           </div>
           <UpdateAge age={age2} band={band2} lang={lang} />
         </div>

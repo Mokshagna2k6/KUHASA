@@ -72,8 +72,9 @@ describe("VerdictPanel", () => {
     expect(
       screen.queryByRole("img", { name: /Missed connection probability distribution/i })
     ).not.toBeInTheDocument();
-    // Template explanations are labelled honestly on the main verdict.
-    expect(screen.getByText("Template fallback")).toBeInTheDocument();
+    // The verdict reason is deterministic. Source labels belong to the
+    // generated explanation in the technical notes.
+    expect(screen.queryByText("Template fallback")).not.toBeInTheDocument();
     expect(screen.getByText(/No seeded alternative departs/i)).toBeInTheDocument();
   });
 
@@ -121,6 +122,18 @@ describe("VerdictPanel", () => {
 });
 
 describe("RailwayRoute", () => {
+  it("hides estimated times when the data quality gate blocks estimates", () => {
+    render(
+      <RailwayRoute
+        journey={JOURNEY}
+        evaluation={{ status: "UNCERTAIN", data_quality: { usable: false, leg1_band: "EXPIRED" } }}
+        lang="en"
+      />
+    );
+    expect(screen.queryByText("03:40")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Estimate unavailable").length).toBeGreaterThan(0);
+  });
+
   it("omits an unsupplied origin departure instead of fabricating 22:30 and shows update ages", () => {
     render(<RailwayRoute journey={JOURNEY} evaluation={BASE_EVALUATION} lang="en" />);
 
