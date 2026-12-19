@@ -34,6 +34,8 @@ Given two legs of a journey, KUHASA tracks **both** trains, including how old ea
 
 Seven reproducible fixtures cover the state space: `safe`, `watch`, `high_risk`, `patchy`, `missed`, `onward_delay`, `uncertain`.
 
+In the passenger view you can change the incoming train, onward destination, time-of-day fog profile, and extra transfer buffer; each change re-evaluates a fresh backend result. Each browser tab gets its own isolated demo journey (`demo-<16 hex>`) in Scenario Studio so visitors never overwrite each other. The UI also ships with an English/हिंदी toggle, a low-light "3 AM" view, a live freshness countdown, and period re-evaluation every 60 seconds while viewing the passenger journey.
+
 ### One walk-through: PATCHY
 
 Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-minute minimum transfer buffer, so usable slack is 33 minutes.
@@ -46,7 +48,7 @@ Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-min
 
 ## The hard part: when to trust an estimate and when to alert
 
-1. **Uncertainty grows with staleness.** `σ_leg = base_sd + 0.25 × age_mins`, `Δσ = √(σ₁² + σ₂²)`, `P(miss) = 1 − Φ((slack − Δμ) / Δσ)`.
+1. **Uncertainty grows with staleness.** `σ_leg = base_sd + 0.25 × age_mins`, `Δσ = √(σ₁² + σ₂² − 2ρσ₁σ₂)`, `P(miss) = 1 − Φ((slack − Δμ) / Δσ)`. The seven fixtures use `ρ = 0`; fog profiles pass a positive shared-fog `ρ` (0.15–0.50) and the response also returns the independent-leg risk for comparison.
 2. **Data quality is checked before any probability.** Updates older than 60 min (or missing critical inputs) bypass the risk engine entirely and return UNCERTAIN — never a reassuring SAFE.
 3. **Deterministic Cedar safety gates.** `backend/policies.cedar` contains three independent `forbid` rules and one `permit`:
 
@@ -56,10 +58,10 @@ Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-min
    | `high-miss-probability` | `risk_percentage >= 45` | HIGH_RISK (46.7%) |
    | `stale-data-moderate-risk` | `max_leg_stale_mins > 30 && risk_percentage > 40` | PATCHY (44.3%) |
 
-   Context values are integers for Cedar: expected slack is floored, risk and max staleness are floored so the policy threshold matches the displayed percentage (42.3% floors to 42, so it does not trip the ≥ 45 rule).
+   Context values are integers for Cedar: expected slack and risk are floored (44.99% floors to 44 and does not trip `>= 45`; any negative slack floors to ≤ −1), while max staleness is ceiled (30.01 min becomes 31 and trips `> 30`). The policy file, thresholds, and rule-name mapping are generated from one set of constants in `backend/cedar_guard.py`.
 4. **Verifiable fallback selection.** On ALERT, `pick_fallback` chooses the earliest seeded hub service departing at or after `scheduled_leg1_arrival + (μ₁ + 1.282 × σ₁) + transfer_buffer`, excluding the original onward train.
-5. **Alerts only on meaningful transitions.** `ALERT#` history records only status changes; SNS uses a DynamoDB conditional update so a repeated ALERT/UNCERTAIN evaluation does not re-notify.
-6. **Bedrock labels itself honestly.** The explanation response carries `explanation_source: "bedrock" | "template"`. The UI shows "Bedrock Nova Lite" only when Nova Lite actually produced the text; otherwise it shows "Template fallback". The explanation cannot change risk, Cedar outcomes, or the fallback.
+5. **Alerts only on meaningful transitions.** `ALERT#` history records only status changes; SNS uses a DynamoDB conditional update so a repeated ALERT/UNCERTAIN evaluation does not re-notify. Returning to SAFE/WATCH clears the claim. If `sns.publish` fails, the claim is reverted and logged so a later evaluation retries instead of silently losing the alert.
+6. **Bedrock labels itself honestly.** The explanation response carries `explanation_source: "bedrock" | "template"`. The UI shows "Bedrock Nova Lite" only when Nova Lite actually produced text that passed a deterministic output check (length, required closing sentence, status and percentage consistency), using short connect/read timeouts and no retry storm. Otherwise it shows "Template fallback". Explanations are cached by a hash of the exact facts. The explanation cannot change risk, Cedar outcomes, or the fallback.
 
 ## Where AWS fits
 
@@ -67,11 +69,11 @@ Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-min
 | --- | --- | --- |
 | **AWS CDK (Python)** | Defines and deploys the whole stack | `infra/kuhasa_stack.py` |
 | **Amazon API Gateway (HTTP API)** | Public HTTPS entry point to the FastAPI app | `infra/kuhasa_stack.py` |
-| **AWS Lambda (container images)** | Runs the FastAPI API (Mangum) and the scheduled evaluation worker; includes the `cedarpy` Cedar engine | `backend/Dockerfile`, `backend/app.py`, `backend/handler.py` |
+| **AWS Lambda (container images)** | Runs the FastAPI API (Mangum) and the scheduled evaluation worker; includes the `cedarpy` Cedar engine. Two-week log retention; separate error alarms. | `backend/Dockerfile`, `backend/app.py`, `backend/handler.py` |
 | **Amazon DynamoDB** | Single-table store for journeys, latest evaluation, and `ALERT#` transition history | `backend/storage.py` |
 | **Amazon SNS** | Publishes an email alert on a new ALERT/UNCERTAIN transition | `backend/handler.py` (`publish`), topic subscription via CDK `alert_email` context |
-| **Amazon EventBridge** | Evaluates the default journey every 5 minutes, including while nobody has the page open | `KuhasaPeriodicEval` rule in `infra/kuhasa_stack.py` |
-| **Amazon Bedrock (Nova Lite)** | Writes the 2–3 sentence passenger explanation from verified JSON facts only; deterministic template fallback | `backend/explain.py` |
+| **Amazon EventBridge** | Evaluates the default journey every 5 minutes, including while nobody has the page open; failed invocations retry twice then land in an SQS dead-letter queue with a CloudWatch alarm | `KuhasaPeriodicEval` rule, `KuhasaWorkerDlq`, `KuhasaWorkerDlqAlarm` in `infra/kuhasa_stack.py` |
+| **Amazon Bedrock (Nova Lite)** | Writes the 2–3 sentence passenger explanation from verified JSON facts only; validated output, facts-hash cache, deterministic template fallback | `backend/explain.py` |
 | **Amazon CloudFront + Amazon S3** | Hosts the built React app and proxies `/api/*` to API Gateway on the same origin (SPA fallback for `/demo`) | `KuhasaSiteDistribution` / `KuhasaSiteBucket` in `infra/kuhasa_stack.py` |
 | **Cedar (AWS open source, via `cedarpy`)** | Deterministic forbid/permit policy evaluation | `backend/policies.cedar`, `backend/cedar_guard.py` |
 
@@ -82,19 +84,27 @@ Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-min
 ```text
 backend/            FastAPI app, risk engine, data quality, Cedar guard, Bedrock explainer, fixtures, tests
   app.py            API endpoints incl. /api/verify self-check, Mangum handler
-  handler.py        Core evaluate(), transition-only history, SNS dedupe, EventBridge Lambda handler
-  risk_engine.py    Independent-normal miss-probability model
+  handler.py        Core evaluate(), transition-only history, SNS claim/publish/revert, EventBridge Lambda handler
+  risk_engine.py    Bivariate-normal miss-probability model with optional shared-fog correlation
   data_quality.py   Freshness bands and the UNCERTAIN data gate
-  cedar_guard.py    cedarpy integration (+ policy reason mapping)
-  explain.py        Bedrock Nova Lite explanation with template fallback and source flag
-  seed.py           15 fog-belt corridors, leg catalogs, hub fallbacks, fog profiles, 7 fixtures
-  storage.py        DynamoDB adapter and local JSON/in-memory adapters
+  cedar_guard.py    Single-source thresholds, generated policy, cedarpy evaluation
+  explain.py        Bedrock Nova Lite with short timeouts, output validation, cache, template fallback
+  observability.py  Structured JSON log lines for CloudWatch Logs Insights
+  seed.py           15 fog-belt corridors, destination-matched hub fallbacks, fog profiles, 7 fixtures
+  storage.py        DynamoDB adapter, locked/atomic local JSON adapters
+  conftest.py       Per-test isolated temp tables and SNS stubs
   test_engine.py    Deterministic fixtures check
   test_api.py       End-to-end API, transition, dedupe, verify and explanation-source tests
+  test_invariants.py  Policy boundaries, risk model, seed integrity, Bedrock validation/cache, alert lifecycle
+  test_api_hardening.py  Session isolation, validation, side-effect-free GETs, pair/fog/buffer behavior
 frontend/           React 18 + Vite + Tailwind passenger app and Scenario Studio (/demo)
   src/api.js        API base (VITE_API_URL) used by every request
-  src/components/   Passenger verdict, route board, evidence, fallback, alerts, how-it-works, scenario studio
-infra/              AWS CDK app (Lambda containers, API Gateway, DynamoDB, SNS, EventBridge, CloudFront + S3)
+  src/session.js    Per-tab isolated demo session id
+  src/utils/        Formatting, i18n (English/Hindi), deterministic reason copy
+  src/components/   Verdict, route board, evidence, distribution chart, fallback, alerts, how-it-works, studio, modal, error boundary
+  src/**/__tests__  Vitest + Testing Library behavior tests
+.github/workflows/  CI: backend fixtures/pytest + frontend tests/build
+infra/              AWS CDK app (Lambda containers, API Gateway, DynamoDB, SNS, EventBridge+DLQ, alarms, CloudFront + S3)
 docs/screenshots/   README screenshots
 DEMO.md             Under-three-minute demo video runbook and script
 ```
@@ -115,7 +125,7 @@ npm ci
 npm run dev        # http://localhost:5173  ( /demo for Scenario Studio )
 ```
 
-`DISABLE_BEDROCK=1` is optional locally: without it the backend tries Bedrock with default AWS credentials and falls back to the template (clearly labelled). Local state is stored in `backend/local_state.json` (gitignored). `POST /api/journey/demo-1/reset` restores SAFE.
+`DISABLE_BEDROCK=1` is optional locally: without it the backend tries Bedrock with default AWS credentials, short timeouts, and falls back to the template (clearly labelled). Local state is stored in `backend/local_state.json` (gitignored); tests use per-test temporary files and never touch it. Demo Mode creates `demo-<16 hex>` per browser tab; the EventBridge worker and passenger default use `demo-1`. `POST /api/journey/<id>/reset` restores SAFE and clears that journey's alerts and local SNS log.
 
 ## Deploy to AWS (CDK)
 
@@ -133,30 +143,35 @@ cdk bootstrap
 cdk deploy -c alert_email=you@example.com
 ```
 
-The stack prints four outputs: **`LiveUrl`** (CloudFront HTTPS URL for the whole app — frontend + `/api/*` proxy), `ApiUrl` (API Gateway endpoint), `TableName`, and `TopicArn`. Confirm the SNS email subscription that arrives in your inbox before recording the demo.
+The stack prints five outputs: **`LiveUrl`** (CloudFront HTTPS URL for the whole app — frontend + `/api/*` proxy), `ApiUrl` (API Gateway endpoint), `TableName`, `TopicArn`, and `WorkerDlqArn` (dead-letter queue for failed scheduled evaluations). Confirm the SNS email subscription that arrives in your inbox before recording the demo.
 
 - Use `CDK_DEFAULT_REGION=us-east-1 cdk deploy ...` to pick a region explicitly; set `CDK_DEFAULT_ACCOUNT` if needed.
 - Deploy API only (skip frontend hosting): `cdk deploy -c host_frontend=false` (requires `frontend/dist` only when hosting is enabled).
 - Host the frontend separately (for example AWS Amplify Hosting): build with `VITE_API_URL=<ApiUrl>` and add an SPA rewrite `/demo` (and unknown paths) → `/index.html` 200.
 - Tear everything down: `cdk destroy`.
 
-The EventBridge worker evaluates the default journey every 5 minutes and may call Bedrock Nova Lite each time; usage is tiny but not zero.
+The EventBridge worker evaluates the default journey every 5 minutes; repeated identical facts hit the explanation cache, but updates may call Bedrock Nova Lite. Usage is tiny but not zero. Lambda error alarms and the worker DLQ alarm are created in CloudWatch without notification actions, so check them in the console.
 
 ## Honesty notes
 
 1. **Simulated data:** all timetables, delays, update ages, and fallback options are seeded fixtures. No live IRCTC, NTES, IMD, or other railway feed is used, and no seat availability is implied.
 2. **Demo assumptions:** thresholds and SD values (`base_sd = 8.0` min, `+0.25` min per minute of update age, 45% Cedar deny threshold, 35% WATCH threshold) are demo assumptions, not calibrated railway standards.
-3. **Correlation caveat:** fog typically affects both legs simultaneously, so delays may be positively correlated, which would shrink `Var(D1 − D2)` and push probabilities further from 50% in either direction than the independent-normal model shown.
+3. **Correlation caveat:** fog typically affects both legs simultaneously, so delays may be positively correlated. The model supports `delay_correlation` and the fog profiles pass illustrative positive values, which shrink `Var(D1 − D2)` and push probabilities further from 50% in either direction. These correlations are demo assumptions, not calibrated from railway data; the seven fixtures intentionally use `ρ = 0`.
 4. **Bedrock scope:** Nova Lite writes explanations only and cannot alter risk, Cedar policy outcomes, or fallbacks. The `explanation_source` field and UI badge show whether Bedrock or the deterministic template produced the text.
-5. **SNS scope:** "Dispatched to SNS" means `sns.publish` was accepted on a status transition; email delivery is subject to SNS/email provider behaviour. Local mode logs notifications in memory and is labelled "logged locally".
+5. **SNS scope:** "Dispatched to SNS" means `sns.publish` was accepted on a status transition into ALERT/UNCERTAIN; email delivery is subject to SNS/email provider behaviour, and transitions within the same alert class (ALERT → ALERT) do not re-notify. Local mode logs notifications in memory and is labelled "logged locally".
 
 ## Tests and verification
 
 ```bash
 cd backend
 python test_engine.py    # 7/7 deterministic fixtures, exact Cedar reason sets
-python -m pytest -q      # API flow, transition-only history, SNS dedupe, /api/verify, explanation source
+python -m pytest -q      # 42 tests: API flow, isolation, boundaries, seed integrity, Bedrock validation, alert lifecycle
+cd ../frontend
+npm test                 # Vitest + Testing Library: reasons, components, accessibility, app session flow
+npm run build            # production bundle
 ```
+
+The same checks run in `.github/workflows/ci.yml` on every push and pull request.
 
 `POST /api/verify` (and the **Run Sweep** button in Scenario Studio) re-runs all seven fixtures against the engine and Cedar and returns a PASS/FAIL row per fixture, including the exact fired rule names. In Scenario Studio, PATCHY must show only `stale-data-moderate-risk` and HIGH RISK must show only `high-miss-probability`.
 
