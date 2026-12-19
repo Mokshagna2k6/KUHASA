@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+local_state.json
+test_*.py
+.venv/
+.env

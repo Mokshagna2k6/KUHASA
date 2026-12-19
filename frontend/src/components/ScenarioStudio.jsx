@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, Play } from "lucide-react";
 
-const SIX_FIXTURES = [
+const FIXTURES = [
   {
     key: "safe",
     title: "SAFE",
@@ -13,9 +13,14 @@ const SIX_FIXTURES = [
     summary: "D1 +30m, D2 0m, 2m fresh update",
   },
   {
+    key: "high_risk",
+    title: "HIGH RISK",
+    summary: "D1 +32m, D2 0m, fresh — risk crosses 45%",
+  },
+  {
     key: "patchy",
     title: "PATCHY",
-    summary: "D1 +30m, 45m stale update (Cedar DENY)",
+    summary: "D1 +30m, 45m stale update (stale-data rule)",
   },
   {
     key: "missed",
@@ -41,6 +46,7 @@ export function ScenarioStudio({
   onRunSweep,
   sweepState,
   busy,
+  healthMode = "local",
 }) {
   const [jsonOpen, setJsonOpen] = useState(false);
   const ev = data?.evaluation || {};
@@ -80,7 +86,9 @@ export function ScenarioStudio({
     {
       step: "5. SNS notification processed",
       detail: ev.sns_dispatched
-        ? "Dispatched new transition alert"
+        ? healthMode === "aws"
+          ? "Dispatched to SNS on this status transition"
+          : "Recorded in local SNS stub (not delivered; AWS mode publishes to SNS)"
         : "No dispatch (not alert/uncertain or deduplicated)",
     },
   ];
@@ -121,9 +129,9 @@ export function ScenarioStudio({
           </div>
         </div>
 
-        {/* 6 Fixtures Grid */}
+        {/* 7 Fixtures Grid */}
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {SIX_FIXTURES.map((f) => {
+          {FIXTURES.map((f) => {
             const active = activeFixture === f.key;
             return (
               <button
@@ -142,6 +150,65 @@ export function ScenarioStudio({
             );
           })}
         </div>
+
+        {sweepState.results && (
+          <div className="mt-6 border-t border-[#E7E3DA] pt-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">
+                  ENGINE SELF-CHECK
+                </div>
+                <div className="text-xs text-[#59665F]">
+                  All 7 blueprint fixtures run against the deterministic risk engine and Cedar
+                  policy (does not change the current journey).
+                </div>
+              </div>
+              <span
+                className={`mono rounded px-2 py-0.5 text-[11px] font-semibold ${
+                  sweepState.allPassed
+                    ? "bg-[#26765A]/10 text-[#26765A]"
+                    : "bg-[#B84038]/10 text-[#B84038]"
+                }`}
+              >
+                {sweepState.message}
+              </span>
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-[#E7E3DA]">
+              <table className="w-full min-w-[620px] border-collapse text-left text-[11px]">
+                <thead className="bg-[#F3EBDD] text-[#202C39]">
+                  <tr className="mono text-[10px] uppercase tracking-wide">
+                    <th className="px-3 py-2">Fixture</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Miss risk</th>
+                    <th className="px-3 py-2">Cedar reasons</th>
+                    <th className="px-3 py-2">Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sweepState.results.map((r) => (
+                    <tr key={r.fixture} className="border-t border-[#E7E3DA] bg-white">
+                      <td className="mono px-3 py-2 font-medium text-[#202C39]">{r.fixture}</td>
+                      <td className="px-3 py-2 text-[#202C39]">{r.status}</td>
+                      <td className="mono px-3 py-2 text-[#202C39]">
+                        {r.risk_percentage != null ? `${r.risk_percentage}%` : "—"}
+                      </td>
+                      <td className="mono px-3 py-2 text-[#59665F]">
+                        {r.cedar_reasons?.length ? r.cedar_reasons.join(", ") : "none"}
+                      </td>
+                      <td
+                        className={`mono px-3 py-2 font-semibold ${
+                          r.passed ? "text-[#26765A]" : "text-[#B84038]"
+                        }`}
+                      >
+                        {r.passed ? "PASS" : "FAIL"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Decision Trace + Technical JSON Inspector */}

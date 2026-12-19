@@ -57,4 +57,17 @@ def test_multi_journeys_policy_and_verify():
     v = client.post("/api/verify")
     assert v.status_code == 200
     assert v.json()["all_passed"] is True
+    assert v.json()["passed_count"] == 7
     assert len(v.json()["results"]) == 7
+    by_name = {r["fixture"]: r for r in v.json()["results"]}
+    assert by_name["patchy"]["cedar_reasons"] == ["stale-data-moderate-risk"]
+    assert by_name["high_risk"]["cedar_reasons"] == ["high-miss-probability"]
+
+
+def test_explanation_source_is_reported():
+    r = client.post("/api/journey/demo-1/fixture/patchy")
+    ev = r.json()["evaluation"]
+    # Patchy is denied by the stale-data rule only (44.3% floors to 44, below 45)
+    assert ev["cedar"]["reasons"] == ["stale-data-moderate-risk"]
+    assert ev["explanation_source"] in ("bedrock", "template")
+    assert ev["explanation"]

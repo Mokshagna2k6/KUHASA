@@ -211,22 +211,40 @@ def get_policy():
     }
 
 
+VERIFY_EXPECTED = {
+    "safe": ("SAFE", set()),
+    "watch": ("WATCH", set()),
+    "high_risk": ("ALERT", {"high-miss-probability"}),
+    "patchy": ("ALERT", {"stale-data-moderate-risk"}),
+    "missed": ("ALERT", {"negative-expected-slack", "high-miss-probability"}),
+    "onward_delay": ("SAFE", set()),
+    "uncertain": ("UNCERTAIN", set()),
+}
+
+
 @app.post("/api/verify")
 def verify_engine():
+    """Self-test the 7 blueprint fixtures against the deterministic engine.
+
+    Each row reports the actual status/risk/Cedar result and whether it matches
+    the expected status and exact fired forbid rules.
+    """
     rows = []
     for name, f in seed.FIXTURES.items():
+        exp_status, exp_reasons = VERIFY_EXPECTED[name]
         j = {**seed.JOURNEY, "leg1_delay_mean": f["d1"], "leg2_delay_mean": f["d2"]}
         dq = assess_data_quality(j, f["age1"], f["age2"])
         if not dq["usable"]:
             rows.append(
                 {
                     "fixture": name,
+                    "expected": exp_status,
                     "status": "UNCERTAIN",
                     "risk_percentage": None,
                     "expected_slack_mins": None,
                     "cedar_allowed": None,
                     "cedar_reasons": dq["reasons"],
-                    "passed": True,
+                    "passed": exp_status == "UNCERTAIN",
                 }
             )
             continue
@@ -238,18 +256,26 @@ def verify_engine():
             st = "WATCH"
         else:
             st = "SAFE"
+        fired = set(verdict["reasons"])
+        passed = st == exp_status and fired == exp_reasons
         rows.append(
             {
                 "fixture": name,
+                "expected": exp_status,
                 "status": st,
                 "risk_percentage": risk["risk_percentage"],
                 "expected_slack_mins": risk["expected_slack_mins"],
                 "cedar_allowed": verdict["allowed"],
                 "cedar_reasons": verdict["reasons"],
-                "passed": True,
+                "passed": passed,
             }
         )
-    return {"all_passed": all(r["passed"] for r in rows), "results": rows}
+    return {
+        "all_passed": all(r["passed"] for r in rows),
+        "passed_count": sum(1 for r in rows if r["passed"]),
+        "total": len(rows),
+        "results": rows,
+    }
 
 
 @app.get("/api/journey/{journey_id}")

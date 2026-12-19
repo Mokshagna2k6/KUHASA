@@ -1,30 +1,33 @@
-# KUHASA three minute demo runbook
+# KUHASA — three minute demo runbook
 
-Use this as the recording plan for the Winter Hacks submission video. The judging page says the video is what judges see, so record one continuous, legible path through the passenger decision and the technical reason behind it.
+The judges only see the video. Record one continuous, legible path through the passenger decision and show the real AWS deployment doing the work. Target **2:35–2:50**, never 3:00.
 
 ## Before recording
 
-- Start the backend and frontend, then confirm the home page loads with the seeded `demo-1` journey.
-- Confirm the `/demo` page loads. Select `SAFE` to reset the fixture, then select `PATCHY`; confirm the evaluation becomes `ALERT`, shows a 45-minute-old incoming update, and reports the Cedar decision. The API test covers the SAFE → WATCH → ALERT → UNCERTAIN transition; use the actual response on screen.
-- Use a large browser window, close unrelated tabs, and keep the cursor away from the key values.
-- Check whether the current run is local or connected to AWS. Describe AWS services as active only when the current environment actually invokes them. Read any Bedrock/template-fallback and SNS state exactly as shown.
-- Do not claim live train positions, real timetable verification, message delivery, or calibrated railway probabilities. The current train data and risk parameters are demonstration fixtures and assumptions.
+- Deploy with CDK (see README) and open the **`LiveUrl`** in a large browser window, signed out. Confirm `/api/health` returns `"mode":"aws"`.
+- Confirm the SNS email subscription for the topic is **confirmed** and a test alert transition (for example `missed`) lands in the inbox you will show on screen. Reset `demo-1` to SAFE afterwards.
+- Confirm Bedrock Nova Lite model access is enabled. Expand "How KUHASA checks a connection" once and confirm the explanation badge reads **Bedrock Nova Lite** (not "Template fallback") before recording; if it says Template fallback, the audio should say template fallback, not Bedrock.
+- On `/demo`: click **SAFE** to reset the fixture, then **Run Sweep** to confirm the 7-row self-check shows **7/7 PASS**, with PATCHY listing only `stale-data-moderate-risk` and HIGH RISK listing only `high-miss-probability`.
+- Close unrelated tabs, hide notifications, use a 1080p window, and keep the pointer away from the numbers you are quoting.
+- Say "simulated timetables and delays" once early and once at the close. Never claim live train positions, real seat availability, or calibrated railway probabilities.
 
-## Recording plan
+## Script (2:45 total)
 
 | Time | Screen action | Voiceover |
 | --- | --- | --- |
-| 0:00–0:20 | Start on the passenger page with the connection signal visible. | “A late first train can leave a passenger with too little time to change. KUHASA estimates that connection risk and explains what it knows—and how fresh that information is.” |
-| 0:20–0:45 | Show the selected two-train route and Kanpur transfer. Point to the simulated-data label. | “This example is a Varanasi-to-Delhi trip through Kanpur. These are clearly labelled demonstration train and delay data, not a live railway feed.” |
-| 0:45–1:00 | Open Demo Mode / Scenario Studio. | “Now I’ll change one condition to show how a stale location update changes the decision.” |
-| 1:00–1:45 | Select **SAFE** to establish the baseline, then **PATCHY**. Show the 45-minute update age, the new connection status, and the Cedar decision in the trace. | “The incoming train is 30 minutes late, but its last update is 45 minutes old. KUHASA widens its arrival estimate. The risk becomes an alert, and Cedar returns DENIED for the stale-data rule.” |
-| 1:45–2:15 | Show the fallback card and the notification result from the current response. | “The app checks the seeded onward timetable for a viable alternative. The notification history shows the actual processing state; it does not claim a message was delivered unless delivery is confirmed.” |
-| 2:15–2:40 | Expand “How KUHASA checks a connection.” Show the risk distribution, Cedar panel, and Bedrock/fallback source. | “The probability calculation, deterministic Cedar gate, and natural-language explanation have separate jobs. The explanation can’t change the policy decision.” |
-| 2:40–3:00 | Return to the passenger recommendation and close on the journey. | “KUHASA helps a passenger understand whether to trust a connection estimate and what to consider next. This prototype uses simulated data; the risk values are demo assumptions, not railway-calibrated forecasts.” |
+| 0:00–0:20 | Open the deployed `LiveUrl` passenger view (SAFE, 2.8%). | "It is 3 AM at a winter-fog junction. A late first train can leave you with too little time to change trains. KUHASA estimates that connection risk — and is honest about how fresh its information is." |
+| 0:20–0:40 | Point to the journey board: Varanasi → Kanpur Central → New Delhi; point at the "demonstration data" label. | "This is a Varanasi-to-Delhi journey changing at Kanpur, with a 45-minute gap. These are simulated timetable and delay fixtures, not a live railway feed." |
+| 0:40–1:05 | Click **Demo Mode**; in Scenario Studio choose **PATCHY**. Show step 2 in the trace (miss risk 44.3%, σ widened), then step 3: Cedar DENIED with **stale-data-moderate-risk** only. | "The incoming train is 30 minutes late, but its last update is 45 minutes old. KUHASA widens the uncertainty instead of trusting the number. Miss risk is 44.3 percent. Cedar refuses the recommendation for the stale-data rule alone." |
+| 1:05–1:30 | Scroll to the verdict (ALERT, 44.3%, 3 min spare), then to the backup plan card (04:40 simulated Delhi-bound express). | "The passenger sees an alert, the reason, and a verifiable fallback: the earliest simulated onward service after the 90th-percentile arrival estimate plus transfer buffer." |
+| 1:30–1:55 | Choose **MISSED** (89.6%). Switch to the email inbox and show the new SNS message "KUHASA: ALERT". Back to the app, show the alert history row marked Dispatched to SNS. Click **Run**/re-evaluate once to show no duplicate alert. | "At 89.6 percent risk, An alert email leaves through Amazon SNS only when the status transitions — repeating the same evaluation does not send another one." |
+| 1:55–2:10 | Choose **UNCERTAIN** (75-minute update). | "When the last update is older than 60 minutes, KUHASA refuses to calculate a reassuring number. It says UNCERTAIN and tells the passenger to confirm with station staff." |
+| 2:10–2:35 | Expand "How KUHASA checks a connection". Show the distribution chart, the Cedar rule block, and the explanation badge. Optionally briefly show the Run Sweep 7/7 table. | "The risk engine calculates. The Cedar policy decides, deterministically. Amazon Bedrock Nova Lite only writes the explanation from those verified facts — it cannot change the decision. On AWS that runs through API Gateway, Lambda, DynamoDB, SNS and EventBridge, with the app on CloudFront." |
+| 2:35–2:45 | Return to the passenger verdict and hold on the primary screen. | "KUHASA helps a passenger decide whether to trust a connection estimate in winter fog. Timetables and risk parameters shown here are simulated demonstration assumptions." |
 
-## Keep the cut focused
+## Cut checklist
 
-- Keep the passenger decision on screen longer than the technical panels.
-- Show the SAFE → PATCHY transition rather than listing every fixture.
-- If the selected run does not produce an eligible fallback or a dispatched SNS event, narrate the actual state instead of forcing the expected line.
-- Include a brief AWS architecture view only if it matches the services used in the recorded environment.
+- Hard limit: under 3:00. Export at 2:45–2:50 to leave room for YouTube rounding.
+- 1080p or higher, readable text, captions or clear audio, no dead air.
+- The deployed URL, the real SNS email, and the Bedrock/Template badge are visible on screen — AWS must be shown, not just named.
+- Upload to YouTube as Public or Unlisted; open the link in a signed-out browser and confirm it plays before submitting.
+- Put the live URL and the video link at the top of the README and in the submission form.

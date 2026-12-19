@@ -25,7 +25,7 @@ def test_all_fixtures():
         verdict = evaluate_connection_policy("u", "j", risk, dq["max_leg_stale_mins"])
         assert verdict["allowed"] == EXPECT[name][1], (name, risk, verdict)
         if not verdict["allowed"]:
-            assert set(EXPECT[name][2]).issubset(set(verdict["reasons"])), (name, verdict)
+            assert set(EXPECT[name][2]) == set(verdict["reasons"]), (name, verdict)
         print(f"{name:14s} risk={risk['risk_percentage']:5.1f}%  verdict={verdict}")
 
 

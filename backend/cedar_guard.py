@@ -9,7 +9,10 @@ def evaluate_connection_policy(user_id, journey_id, risk, max_leg_stale_mins):
     """Evaluate deterministic Cedar safety gates for a connection."""
     ctx = {
         "expected_slack_mins": math.floor(risk["expected_slack_mins"]),
-        "risk_percentage": math.ceil(risk["risk_percentage"]),
+        # Floor (not ceil) keeps the Cedar threshold aligned with the displayed
+        # percentage: 44.3% stays 44 and does NOT trip the >= 45 rule, so the
+        # stale-data rule fires independently on PATCHY.
+        "risk_percentage": math.floor(risk["risk_percentage"]),
         "max_leg_stale_mins": math.ceil(max_leg_stale_mins),
     }
     request = {

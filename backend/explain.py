@@ -36,7 +36,12 @@ def template_explanation(facts):
 
 
 def explain_result(status, risk, dq, verdict, fallback):
-    """Generate a passenger-friendly explanation via Bedrock Nova Lite with template fallback."""
+    """Generate a passenger-friendly explanation via Bedrock Nova Lite with template fallback.
+
+    Returns (text, source) where source is "bedrock" when Nova Lite answered and
+    "template" when the deterministic fallback was used. The UI must show the
+    actual source so a template explanation is never presented as Bedrock.
+    """
     facts = {
         "status": status,
         "risk_percentage": risk["risk_percentage"] if risk else None,
@@ -48,7 +53,7 @@ def explain_result(status, risk, dq, verdict, fallback):
         "fallback": fallback,
     }
     if os.environ.get("DISABLE_BEDROCK", "").lower() in ("1", "true", "yes"):
-        return template_explanation(facts)
+        return template_explanation(facts), "template"
     try:
         resp = _get_bedrock().converse(
             modelId=MODEL_ID,
@@ -56,6 +61,6 @@ def explain_result(status, risk, dq, verdict, fallback):
             messages=[{"role": "user", "content": [{"text": json.dumps(facts, default=float)}]}],
             inferenceConfig={"maxTokens": 180, "temperature": 0.2},
         )
-        return resp["output"]["message"]["content"][0]["text"]
+        return resp["output"]["message"]["content"][0]["text"], "bedrock"
     except Exception:
-        return template_explanation(facts)
+        return template_explanation(facts), "template"

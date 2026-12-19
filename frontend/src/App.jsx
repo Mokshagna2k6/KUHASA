@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { Plus } from "lucide-react";
+import { apiFetch } from "./api.js";
 import { AddJourneyModal } from "./components/AddJourneyModal.jsx";
 import { AlternativeCard } from "./components/AlternativeCard.jsx";
 import { Header } from "./components/Header.jsx";
@@ -40,7 +41,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [sweepState, setSweepState] = useState({ status: "idle", message: "" });
+  const [sweepState, setSweepState] = useState({
+    status: "idle",
+    message: "",
+    results: null,
+    allPassed: null,
+  });
 
   function toggleDemo(nextDemo) {
     setIsDemo(nextDemo);
@@ -62,9 +68,9 @@ export default function App() {
     setError(null);
     try {
       const [jRes, tRes, hRes] = await Promise.all([
-        fetch("/api/journey/demo-1"),
-        fetch("/api/trains"),
-        fetch("/api/health"),
+        apiFetch("/api/journey/demo-1"),
+        apiFetch("/api/trains"),
+        apiFetch("/api/health"),
       ]);
       if (!jRes.ok) throw new Error(`Backend unavailable (${jRes.status})`);
       setData(await jRes.json());
@@ -107,7 +113,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/pair/evaluate", {
+      const res = await apiFetch("/api/pair/evaluate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -152,7 +158,7 @@ export default function App() {
     setActiveFixture(key);
     setError(null);
     try {
-      const res = await fetch(`/api/journey/demo-1/fixture/${key}`, { method: "POST" });
+      const res = await apiFetch(`/api/journey/demo-1/fixture/${key}`, { method: "POST" });
       if (!res.ok) throw new Error(`Fixture request failed (${res.status})`);
       const json = await res.json();
       setData((prev) => ({ ...prev, ...json }));
@@ -164,25 +170,26 @@ export default function App() {
   }
 
   async function handleRunSweep() {
-    setSweepState({ status: "loading", message: "" });
+    setSweepState({ status: "loading", message: "", results: null, allPassed: null });
     try {
-      const res = await fetch("/api/journey/demo-1/evaluate", { method: "POST" });
+      const res = await apiFetch("/api/verify", { method: "POST" });
       if (!res.ok) throw new Error(`Sweep failed (${res.status})`);
       const json = await res.json();
-      setData((prev) => ({ ...prev, ...json }));
       setSweepState({
-        status: "success",
-        message: `Sweep completed (${json.evaluation?.status})`,
+        status: json.all_passed ? "success" : "error",
+        message: `${json.passed_count}/${json.total} blueprint fixtures passed`,
+        results: json.results,
+        allPassed: json.all_passed,
       });
     } catch (err) {
-      setSweepState({ status: "error", message: err.message });
+      setSweepState({ status: "error", message: err.message, results: null, allPassed: null });
     }
   }
 
   async function handleCustomCreated(newId) {
     setBusy(true);
     try {
-      const res = await fetch(`/api/journey/${newId}`);
+      const res = await apiFetch(`/api/journey/${newId}`);
       if (res.ok) setData(await res.json());
     } finally {
       setBusy(false);
@@ -236,6 +243,7 @@ export default function App() {
                   onRunSweep={handleRunSweep}
                   sweepState={sweepState}
                   busy={busy}
+                  healthMode={healthMode}
                 />
               )}
 
@@ -309,12 +317,8 @@ export default function App() {
               {/* Passenger Experience */}
               <RiskEvidence journey={data.journey} evaluation={data.evaluation} />
               <AlternativeCard journey={data.journey} evaluation={data.evaluation} />
-              <NotificationList alerts={data.alerts || []} snsLog={data.sns_log || []} />
-              <HowItWorks
-                evaluation={data.evaluation}
-                healthMode={healthMode}
-                defaultOpen={false}
-              />
+              <NotificationList alerts={data.alerts || []} healthMode={healthMode} />
+              <HowItWorks evaluation={data.evaluation} defaultOpen={false} />
             </>
           ) : null}
 

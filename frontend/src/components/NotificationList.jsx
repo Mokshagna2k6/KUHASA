@@ -1,7 +1,10 @@
 import React from "react";
 import { formatEpochTime } from "../utils/format.js";
 
-export function NotificationList({ alerts, snsLog }) {
+export function NotificationList({ alerts, healthMode = "local" }) {
+  const dispatchedCount = alerts.filter((a) => a.sns_dispatched).length;
+  const awsMode = healthMode === "aws";
+
   return (
     <section className="rail-section p-5 sm:p-7">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E3DA] pb-3">
@@ -13,11 +16,12 @@ export function NotificationList({ alerts, snsLog }) {
             Alerts about your connection
           </h2>
           <p className="text-xs text-[#59665F]">
-            We only send an alert when the connection status changes.
+            We only notify when the connection status changes.
           </p>
         </div>
         <span className="mono text-[10px] text-[#697581]">
-          {alerts.length} status changes · {snsLog.length} alerts sent
+          {alerts.length} status changes · {dispatchedCount}{" "}
+          {awsMode ? "dispatched to SNS" : "logged locally (not delivered)"}
         </span>
       </div>
 
@@ -47,7 +51,11 @@ export function NotificationList({ alerts, snsLog }) {
                     : "bg-[#EDE8DE] text-[#697581]"
                 }`}
               >
-                {a.sns_dispatched ? "Alert sent" : "No new alert"}
+                {a.sns_dispatched
+                  ? awsMode
+                    ? "Dispatched to SNS"
+                    : "Logged locally"
+                  : "No new alert"}
               </span>
             </div>
           ))}

@@ -121,12 +121,13 @@ const CEDAR_CONDITIONS = {
     "context.max_leg_stale_mins > 30 && context.risk_percentage > 40",
 };
 
-export function HowItWorks({ evaluation, healthMode, defaultOpen = false }) {
+export function HowItWorks({ evaluation, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
   const risk = evaluation?.risk;
   const dq = evaluation?.data_quality || {};
   const cedar = evaluation?.cedar;
   const status = evaluation?.status || "UNCERTAIN";
+  const usedBedrock = evaluation?.explanation_source === "bedrock";
 
   return (
     <section id="how-it-works" className="rail-section overflow-hidden">
@@ -256,14 +257,22 @@ export function HowItWorks({ evaluation, healthMode, defaultOpen = false }) {
                     <h3 className="font-display text-base font-semibold text-[#202C39]">
                       3. Natural-language explanation
                     </h3>
-                    <span className="mono rounded border border-[#E7E3DA] bg-white px-2 py-0.5 text-[11px] text-[#697581]">
-                      {healthMode === "aws" ? "Bedrock Nova Lite" : "Template fallback (local)"}
+                    <span
+                      className={`mono rounded border px-2 py-0.5 text-[11px] ${
+                        usedBedrock
+                          ? "border-[#C65D3A]/35 bg-[#C65D3A]/10 text-[#9C4E36]"
+                          : "border-[#E7E3DA] bg-white text-[#697581]"
+                      }`}
+                    >
+                      {usedBedrock ? "Bedrock Nova Lite" : "Template fallback"}
                     </span>
                   </div>
 
                   <p className="mt-2 text-xs leading-relaxed text-[#697581]">
-                    Amazon Bedrock Nova Lite summarizes only the verified JSON output from the risk
-                    engine and Cedar gate. It cannot alter risk, policy outcomes, or fallbacks.
+                    When Amazon Bedrock Nova Lite is reachable it summarizes only the verified JSON
+                    output from the risk engine and Cedar gate; otherwise KUHASA uses a
+                    deterministic template. The explanation can never alter risk, policy outcomes,
+                    or fallbacks. The badge shows which source produced this exact text.
                   </p>
 
                   <blockquote className="mt-4 rounded border border-[#E7E3DA] bg-white p-4 text-sm leading-relaxed text-[#202C39]">

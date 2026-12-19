@@ -59,7 +59,8 @@ export function RiskEvidence({ journey, evaluation }) {
           <p className="mt-2 text-xs leading-relaxed text-[#697581]">
             Status:{" "}
             <span className="font-medium text-[#202C39]">{bandDescription(dq.leg1_band)}</span>.
-            Updates older than 60 minutes are treated as unreliable.
+            Updates older than 30 minutes are Stale and widen uncertainty; updates older than 60
+            minutes are Expired and block the estimate.
           </p>
         </div>
 

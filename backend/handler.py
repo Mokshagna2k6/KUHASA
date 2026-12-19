@@ -93,7 +93,7 @@ def evaluate(item, table=None, sns_client=None):
             status = "SAFE"
         fallback = pick_fallback(j, risk) if status == "ALERT" else None
 
-    explanation = explain_result(status, risk, dq, verdict, fallback)
+    explanation, explanation_source = explain_result(status, risk, dq, verdict, fallback)
     result = {
         "journey_id": j["journey_id"],
         "title": j["title"],
@@ -103,6 +103,7 @@ def evaluate(item, table=None, sns_client=None):
         "cedar": verdict,
         "fallback": fallback,
         "explanation": explanation,
+        "explanation_source": explanation_source,
         "model_version": "mvp-2",
         "evaluated_at": int(now),
     }

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X } from "lucide-react";
+import { apiFetch } from "../api.js";
 
 export function AddJourneyModal({ open, onClose, onCreated }) {
   const [form, setForm] = useState({
@@ -29,7 +30,7 @@ export function AddJourneyModal({ open, onClose, onCreated }) {
     setSaving(true);
     setErr(null);
     try {
-      const res = await fetch("/api/journeys", {
+      const res = await apiFetch("/api/journeys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

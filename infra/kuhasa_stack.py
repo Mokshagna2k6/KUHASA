@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from aws_cdk import (
     CfnOutput,
     Duration,
@@ -6,11 +7,15 @@ from aws_cdk import (
     Stack,
     aws_apigatewayv2 as apigwv2,
     aws_apigatewayv2_integrations as integrations,
+    aws_cloudfront as cloudfront,
+    aws_cloudfront_origins as origins,
     aws_dynamodb as dynamodb,
     aws_events as events,
     aws_events_targets as targets,
     aws_iam as iam,
     aws_lambda as _lambda,
+    aws_s3 as s3,
+    aws_s3_deployment as s3deploy,
     aws_sns as sns,
     aws_sns_subscriptions as subs,
 )
@@ -18,6 +23,13 @@ from constructs import Construct
 
 
 class KuhasaStack(Stack):
+    """KUHASA Fog Shield: API + data + alerts + scheduled worker + web hosting.
+
+    One CloudFront distribution serves the built frontend from S3 and proxies
+    /api/* to the HTTP API, so the React app uses same-origin relative /api
+    requests with no CORS or VITE_API_URL configuration in production.
+    """
+
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
@@ -36,6 +48,14 @@ class KuhasaStack(Stack):
             topic.add_subscription(subs.EmailSubscription(alert_email))
 
         backend_dir = str(Path(__file__).resolve().parent.parent / "backend")
+        frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+        common_env = {
+            "TABLE_NAME": table.table_name,
+            "TOPIC_ARN": topic.topic_arn,
+            "BEDROCK_REGION": self.region,
+            "MODEL_ID": "amazon.nova-lite-v1:0",
+        }
 
         api_fn = _lambda.DockerImageFunction(
             self,
@@ -43,12 +63,7 @@ class KuhasaStack(Stack):
             code=_lambda.DockerImageCode.from_image_asset(backend_dir),
             timeout=Duration.seconds(30),
             memory_size=512,
-            environment={
-                "TABLE_NAME": table.table_name,
-                "TOPIC_ARN": topic.topic_arn,
-                "BEDROCK_REGION": self.region,
-                "MODEL_ID": "amazon.nova-lite-v1:0",
-            },
+            environment=common_env,
         )
 
         worker_fn = _lambda.DockerImageFunction(
@@ -59,12 +74,7 @@ class KuhasaStack(Stack):
             ),
             timeout=Duration.seconds(30),
             memory_size=512,
-            environment={
-                "TABLE_NAME": table.table_name,
-                "TOPIC_ARN": topic.topic_arn,
-                "BEDROCK_REGION": self.region,
-                "MODEL_ID": "amazon.nova-lite-v1:0",
-            },
+            environment=common_env,
         )
 
         for fn in (api_fn, worker_fn):
@@ -99,6 +109,83 @@ class KuhasaStack(Stack):
             integration=integrations.HttpLambdaIntegration("ApiIntegration", api_fn),
         )
 
-        CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
+        api_url = http_api.url
+        api_domain = api_url.replace("https://", "").replace("http://", "").rstrip("/")
+
+        CfnOutput(self, "ApiUrl", value=api_url)
         CfnOutput(self, "TableName", value=table.table_name)
         CfnOutput(self, "TopicArn", value=topic.topic_arn)
+
+        host_frontend = self.node.try_get_context("host_frontend")
+        if host_frontend is None:
+            host_frontend = True
+
+        if str(host_frontend).lower() not in ("false", "0", "no"):
+            dist_dir = frontend_dir / "dist"
+            if not dist_dir.exists():
+                raise ValueError(
+                    "frontend/dist not found. Run `cd frontend && npm ci && npm run build` "
+                    "before `cdk deploy`, or pass `-c host_frontend=false` to deploy only the API."
+                )
+
+            site_bucket = s3.Bucket(
+                self,
+                "KuhasaSiteBucket",
+                block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
+                encryption=s3.BucketEncryption.S3_MANAGED,
+                enforce_ssl=True,
+                removal_policy=RemovalPolicy.DESTROY,
+                auto_delete_objects=True,
+            )
+
+            distribution = cloudfront.Distribution(
+                self,
+                "KuhasaSiteDistribution",
+                comment="KUHASA Fog Shield frontend + /api proxy",
+                default_root_object="index.html",
+                default_behavior=cloudfront.BehaviorOptions(
+                    origin=origins.S3BucketOrigin.with_origin_access_control(site_bucket),
+                    viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                    cache_policy=cloudfront.CachePolicy.CACHING_OPTIMIZED,
+                    compress=True,
+                ),
+                additional_behaviors={
+                    "/api/*": cloudfront.BehaviorOptions(
+                        origin=origins.HttpOrigin(
+                            api_domain,
+                            protocol_policy=cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+                        ),
+                        viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                        allowed_methods=cloudfront.AllowedMethods.ALLOW_ALL,
+                        cached_methods=cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
+                        cache_policy=cloudfront.CachePolicy.CACHING_DISABLED,
+                        origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+                        compress=False,
+                    )
+                },
+                error_responses=[
+                    cloudfront.ErrorResponse(
+                        http_status=403,
+                        response_http_status=200,
+                        response_page_path="/index.html",
+                        ttl=Duration.minutes(0),
+                    ),
+                    cloudfront.ErrorResponse(
+                        http_status=404,
+                        response_http_status=200,
+                        response_page_path="/index.html",
+                        ttl=Duration.minutes(0),
+                    ),
+                ],
+            )
+
+            s3deploy.BucketDeployment(
+                self,
+                "KuhasaSiteDeployment",
+                sources=[s3deploy.Source.asset(str(dist_dir))],
+                destination_bucket=site_bucket,
+                distribution=distribution,
+                distribution_paths=["/*"],
+            )
+
+            CfnOutput(self, "LiveUrl", value=f"https://{distribution.distribution_domain_name}")
