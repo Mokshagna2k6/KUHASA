@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, Search, TrainFront } from "lucide-react";
 import { formatMinsToClock } from "../utils/format.js";
+import { translate } from "../utils/i18n.js";
 
 export function TrainSelect({
   label,
@@ -10,7 +11,9 @@ export function TrainSelect({
   timeField = "arr_min",
   timeLabel = "Arr",
   disabled = false,
+  lang = "en",
 }) {
+  const t = (key) => translate(lang, key);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef(null);
@@ -47,6 +50,8 @@ export function TrainSelect({
       <button
         type="button"
         disabled={disabled || trains.length === 0}
+        aria-expanded={open}
+        aria-haspopup="listbox"
         onClick={() => {
           setQuery("");
           setOpen((v) => !v);
@@ -62,7 +67,7 @@ export function TrainSelect({
             </div>
           </div>
         ) : (
-          <span className="text-[#697581]">No onward trains available</span>
+          <span className="text-[#697581]">{t("select.noOnward")}</span>
         )}
         <ChevronDown className="h-4 w-4 shrink-0 text-[#697581]" />
       </button>
@@ -77,16 +82,16 @@ export function TrainSelect({
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search train or station…"
+              placeholder={t("select.search")}
               className="w-full bg-transparent text-xs text-white placeholder-[#BDCCC1] focus:outline-none"
             />
           </div>
 
           {/* Scrollable List (~5 items visible, scroll for rest) */}
-          <div className="max-h-[260px] divide-y divide-[#E7E3DA] overflow-y-auto">
+          <div role="listbox" className="max-h-[260px] divide-y divide-[#E7E3DA] overflow-y-auto">
             {filtered.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-[#697581]">
-                No matching trains
+                {t("select.noMatch")}
               </div>
             ) : (
               filtered.map((t) => {
@@ -95,6 +100,8 @@ export function TrainSelect({
                   <button
                     key={t.id}
                     type="button"
+                    role="option"
+                    aria-selected={isSel}
                     onClick={() => {
                       onSelect(t);
                       setOpen(false);

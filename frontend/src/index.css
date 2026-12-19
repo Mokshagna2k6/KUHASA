@@ -55,3 +55,138 @@ h1, h2, h3, .font-display {
 .rail-verdict {
   background: linear-gradient(105deg, #fffdf8 0%, #fff 62%);
 }
+
+/* Visible keyboard focus everywhere (works on dark header and light cards). */
+:focus-visible {
+  outline: 2px solid #c65d3a !important;
+  outline-offset: 2px;
+}
+
+/* ---------- Low-light / night view ---------- */
+:root[data-theme="night"] {
+  --night-bg: #0b151b;
+  --night-surface: #12232d;
+  --night-surface-2: #162b36;
+  --night-inset: #0f1e27;
+  --night-ink: #e9f1f4;
+  --night-muted: #a9bcc5;
+  --night-border: #2b4451;
+  --night-divider: #29414d;
+}
+
+html[data-theme="night"] body {
+  background-color: var(--night-bg);
+  color: var(--night-ink);
+}
+
+[data-theme="night"] .app-shell {
+  background-color: var(--night-bg) !important;
+  color: var(--night-ink) !important;
+}
+
+[data-theme="night"] main [class*="bg-[#F6F4EF]"],
+[data-theme="night"] main [class*="bg-[#F8F6F0]"],
+[data-theme="night"] main [class*="bg-[#EDE8DE]"],
+[data-theme="night"] main [class*="bg-[#F3EBDD]"],
+[data-theme="night"] main [class*="bg-white"] {
+  background-color: var(--night-inset) !important;
+}
+
+[data-theme="night"] .editorial-card,
+[data-theme="night"] .rail-section,
+[data-theme="night"] main section[class*="bg-[#EDE8DE]"] {
+  background-color: var(--night-surface) !important;
+  border-color: var(--night-border) !important;
+  color: var(--night-ink) !important;
+}
+
+[data-theme="night"] .rail-verdict {
+  background: linear-gradient(105deg, var(--night-surface-2) 0%, var(--night-surface) 70%) !important;
+}
+
+[data-theme="night"] .editorial-inset {
+  background-color: var(--night-inset) !important;
+  border-color: var(--night-border) !important;
+  color: var(--night-ink) !important;
+}
+
+[data-theme="night"] main [class*="text-[#202C39]"],
+[data-theme="night"] main [class*="text-[#17382D]"],
+[data-theme="night"] main [class*="text-[#49535E]"],
+[data-theme="night"] main [class*="text-[#64736B]"],
+[data-theme="night"] main [class*="text-[#69736B]"],
+[data-theme="night"] main [class*="text-[#79513D]"] {
+  color: var(--night-ink) !important;
+}
+
+[data-theme="night"] main [class*="text-[#59665F]"],
+[data-theme="night"] main [class*="text-[#697581]"] {
+  color: var(--night-muted) !important;
+}
+
+[data-theme="night"] main [class*="text-[#9C4E36]"] {
+  color: #f0a07c !important;
+}
+
+[data-theme="night"] main [class*="text-[#26765A]"] {
+  color: #7fd0ad !important;
+}
+
+[data-theme="night"] main [class*="text-[#B84038]"] {
+  color: #f3a39b !important;
+}
+
+[data-theme="night"] main [class*="text-[#9A6B16]"] {
+  color: #f0c674 !important;
+}
+
+[data-theme="night"] main [class*="border-[#E7E3DA]"],
+[data-theme="night"] main [class*="border-[#D8D1C4]"],
+[data-theme="night"] main [class*="border-[#D9D3C7]"],
+[data-theme="night"] main [class*="border-[#D7D0C4]"],
+[data-theme="night"] main [class*="border-[#D8D1C4]"] {
+  border-color: var(--night-border) !important;
+}
+
+[data-theme="night"] main [class*="divide-[#E7E3DA]"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--night-divider) !important;
+}
+
+[data-theme="night"] main input,
+[data-theme="night"] main select {
+  color-scheme: dark;
+}
+
+/* Modal sits outside <main>, so style it explicitly in night view. */
+[data-theme="night"] [role="dialog"] {
+  background-color: var(--night-surface) !important;
+  border-color: var(--night-border) !important;
+  color: var(--night-ink) !important;
+}
+
+[data-theme="night"] [role="dialog"] [class*="bg-white"],
+[data-theme="night"] [role="dialog"] [class*="bg-[#F6F4EF]"] {
+  background-color: var(--night-inset) !important;
+}
+
+[data-theme="night"] [role="dialog"] [class*="text-[#202C39]"],
+[data-theme="night"] [role="dialog"] [class*="text-[#17382D]"] {
+  color: var(--night-ink) !important;
+}
+
+[data-theme="night"] [role="dialog"] [class*="text-[#697581]"] {
+  color: var(--night-muted) !important;
+}
+
+[data-theme="night"] [role="dialog"] [class*="border-[#E7E3DA]"] {
+  border-color: var(--night-border) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

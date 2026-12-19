@@ -1,0 +1,245 @@
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import App from "../App.jsx";
+
+const NOW = 1700000000;
+
+const SAFE_EVALUATION = {
+  journey_id: "demo-1",
+  status: "SAFE",
+  risk: {
+    risk_percentage: 2.8,
+    expected_slack_mins: 27.2,
+    expected_delay_difference_mins: 10,
+    uncertainty_sd_mins: 8.2,
+    slack_mins: 33,
+    independent_risk_percentage: 2.8,
+    delay_correlation: 0,
+  },
+  data_quality: {
+    usable: true,
+    leg1_age_mins: 2,
+    leg2_age_mins: 2,
+    leg1_band: "FRESH",
+    leg2_band: "FRESH",
+    max_leg_stale_mins: 2,
+    reasons: [],
+  },
+  cedar: { allowed: true, reasons: [] },
+  fallback: null,
+  explanation: "Connection status: SAFE. Confirm with station staff.",
+  explanation_source: "template",
+  evaluated_at: NOW,
+  sns_dispatched: false,
+};
+
+const PATCHY_EVALUATION = {
+  ...SAFE_EVALUATION,
+  status: "ALERT",
+  risk: {
+    ...SAFE_EVALUATION.risk,
+    risk_percentage: 44.3,
+    expected_slack_mins: 3,
+    uncertainty_sd_mins: 11.4,
+  },
+  data_quality: {
+    ...SAFE_EVALUATION.data_quality,
+    leg1_age_mins: 45,
+    leg1_band: "STALE",
+    max_leg_stale_mins: 45,
+  },
+  cedar: { allowed: false, reasons: ["stale-data-moderate-risk"] },
+  explanation: "Connection status: ALERT. Confirm with station staff.",
+};
+
+const JOURNEY = {
+  journey_id: "demo-1",
+  title: "Varanasi to Delhi via Kanpur",
+  origin_name: "Varanasi Jn",
+  origin_station: "BSB",
+  destination_name: "New Delhi",
+  destination_station: "NDLS",
+  transfer_name: "Kanpur Central",
+  transfer_station: "CNB",
+  leg1_train: "12559 Shiv Ganga Exp",
+  leg2_train: "12301 Howrah Rajdhani",
+  leg1_arr_min: 190,
+  leg2_dep_min: 235,
+  min_transfer_mins: 12,
+  passenger_buffer_mins: 0,
+  leg1_delay_mean: 10,
+  leg2_delay_mean: 0,
+  active_fixture: "safe",
+};
+
+const SAFE_DATA = {
+  journey: JOURNEY,
+  evaluation: SAFE_EVALUATION,
+  alerts: [],
+  services: [],
+  fixtures: {},
+  sns_log: [],
+};
+
+let calls;
+let sessionId;
+
+function jsonRes(body) {
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: async () => body,
+  });
+}
+
+function mockFetch(url, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  calls.push({ url, method });
+  const sid = url.match(/^\/api\/journey\/(demo-[a-z0-9]{6,32})\/reset$/);
+  if (sid) {
+    sessionId = sid[1];
+    return jsonRes({
+      ...SAFE_DATA,
+      journey: { ...JOURNEY, journey_id: sid[1], active_fixture: "safe" },
+      evaluation: { ...SAFE_EVALUATION, journey_id: sid[1] },
+      session_id: sid[1],
+    });
+  }
+  const fx = url.match(/^\/api\/journey\/(demo-[a-z0-9]{6,32})\/fixture\/([a-z_]+)$/);
+  if (fx) {
+    const isPatchy = fx[2] === "patchy";
+    return jsonRes({
+      fixture: fx[2],
+      journey: { ...JOURNEY, journey_id: fx[1], active_fixture: fx[2] },
+      evaluation: isPatchy
+        ? { ...PATCHY_EVALUATION, journey_id: fx[1] }
+        : { ...SAFE_EVALUATION, journey_id: fx[1] },
+      alerts: [],
+      sns_log: [],
+    });
+  }
+  if (url === "/api/journey/demo-1") return jsonRes(SAFE_DATA);
+  if (url === "/api/health") return jsonRes({ ok: true, mode: "local" });
+  if (url === "/api/trains") {
+    return jsonRes({
+      leg1_trains: [
+        {
+          id: "l1-12559",
+          train: "12559 Shiv Ganga Exp",
+          from_code: "BSB",
+          from_name: "Varanasi Jn",
+          to_code: "CNB",
+          to_name: "Kanpur Central",
+          arr_min: 190,
+          delay: 10,
+          age: 2,
+        },
+      ],
+      leg2_trains: [
+        {
+          id: "l2-12301",
+          train: "12301 Howrah Rajdhani",
+          from_code: "CNB",
+          from_name: "Kanpur Central",
+          to_code: "NDLS",
+          to_name: "New Delhi",
+          dep_min: 235,
+          delay: 0,
+          age: 2,
+          min_buf: 12,
+        },
+      ],
+      fog_profiles: {},
+    });
+  }
+  throw new Error(`Unexpected fetch: ${method} ${url}`);
+}
+
+beforeEach(() => {
+  calls = [];
+  sessionId = null;
+  vi.stubGlobal("fetch", vi.fn(mockFetch));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("App demo-mode session flow", () => {
+  it("loads an isolated demo session, syncs active fixture from server, and returns to passenger view", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText("Your connection is on track.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Demo Mode" }));
+
+    expect(await screen.findByText("Scenario Studio")).toBeInTheDocument();
+    await waitFor(() => expect(sessionId).toMatch(/^demo-[a-z0-9]{16}$/));
+    expect(calls.some((c) => c.url === `/api/journey/${sessionId}/reset` && c.method === "POST")).toBe(true);
+
+    const safeBtn = screen.getByRole("button", { name: /^SAFE/ });
+    expect(await screen.findByRole("button", { name: /^PATCHY/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^SAFE/ })).toHaveAttribute("aria-pressed", "true"));
+
+    // Selecting PATCHY updates the server-backed journey and aria-pressed state.
+    await user.click(screen.getByRole("button", { name: /^PATCHY/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^PATCHY/ })).toHaveAttribute("aria-pressed", "true")
+    );
+    expect(screen.getByRole("button", { name: /^SAFE/ })).toHaveAttribute("aria-pressed", "false");
+    expect(calls.some((c) => c.url === `/api/journey/${sessionId}/fixture/patchy`)).toBe(true);
+    expect(await screen.findByText(/Recommendation withheld/i)).toBeInTheDocument();
+    expect(safeBtn).toBeInTheDocument();
+
+    // Returning to passenger view reloads the shared passenger journey.
+    await user.click(screen.getByRole("button", { name: "Passenger View" }));
+    await waitFor(() => expect(screen.queryByText("Scenario Studio")).not.toBeInTheDocument());
+    expect(await screen.findByText("Your connection is on track.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("switches language and low-light theme from the header", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText("Your connection is on track.");
+
+    await user.click(screen.getByRole("button", { name: /Switch language to Hindi/i }));
+    expect(await screen.findByText("आपका कनेक्शन सही रास्ते पर है।")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("hi");
+
+    // The header label is localized too, so match either language's theme toggle.
+    const themeBtn = screen.getByRole("button", { name: /low-light|कम रोशनी/i });
+    await user.click(themeBtn);
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("night"));
+    expect(document.querySelector(".app-shell")).toHaveAttribute("data-theme", "night");
+  });
+
+  it("shows production-safe retry copy and retries the failed request", async () => {
+    const user = userEvent.setup();
+    let failOnce = true;
+    const base = mockFetch;
+    fetch.mockImplementation((url, options) => {
+      if (url === "/api/journey/demo-1" && failOnce) {
+        failOnce = false;
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          json: async () => ({}),
+        });
+      }
+      return base(url, options);
+    });
+
+    render(<App />);
+    expect(await screen.findByText("Connection telemetry unavailable")).toBeInTheDocument();
+    expect(screen.queryByText(/port 8000/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/HTTP 503/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Your connection is on track.")).toBeInTheDocument();
+  });
+});

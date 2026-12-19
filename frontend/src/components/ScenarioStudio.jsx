@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, Play } from "lucide-react";
+import { translate } from "../utils/i18n.js";
 
 const FIXTURES = [
   {
@@ -47,49 +48,59 @@ export function ScenarioStudio({
   sweepState,
   busy,
   healthMode = "local",
+  lang = "en",
 }) {
   const [jsonOpen, setJsonOpen] = useState(false);
   const ev = data?.evaluation || {};
   const dq = ev.data_quality || {};
   const risk = ev.risk;
   const cedar = ev.cedar;
+  const t = (key, vars) => translate(lang, key, vars);
 
   const trace = [
     {
-      step: "1. Train data received",
-      detail: `D1 +${data?.journey?.leg1_delay_mean ?? 0}m, D2 +${
-        data?.journey?.leg2_delay_mean ?? 0
-      }m, max age ${dq.max_leg_stale_mins ?? "—"}m`,
+      step: t("trace.received"),
+      detail: t("trace.receivedDetail", {
+        d1: data?.journey?.leg1_delay_mean ?? 0,
+        d2: data?.journey?.leg2_delay_mean ?? 0,
+        maxAge: dq.max_leg_stale_mins ?? "—",
+      }),
     },
     {
-      step: "2. Risk engine executed",
+      step: t("trace.risk"),
       detail: risk
-        ? `Miss risk ${risk.risk_percentage}% • Expected slack ${risk.expected_slack_mins}m • Δσ ${risk.uncertainty_sd_mins}m`
-        : `Halted by data-quality gate (${(dq.reasons || []).join(", ")})`,
+        ? t("trace.riskDetail", {
+            risk: risk.risk_percentage,
+            slack: risk.expected_slack_mins,
+            sigma: risk.uncertainty_sd_mins,
+          })
+        : t("trace.riskHalted", { reasons: (dq.reasons || []).join(", ") }),
     },
     {
-      step: "3. Cedar policy evaluated",
+      step: t("trace.cedar"),
       detail: cedar
-        ? `${cedar.allowed ? "ALLOWED" : "DENIED"} ${
-            cedar.reasons?.length ? `(${cedar.reasons.join(", ")})` : ""
-          }`
-        : "Bypassed (data-quality gate)",
+        ? cedar.allowed
+          ? t("trace.cedarAllowed")
+          : cedar.reasons?.length
+          ? t("trace.cedarDenied", { reasons: cedar.reasons.join(", ") })
+          : t("trace.cedarDeniedPlain")
+        : t("trace.cedarBypassed"),
     },
     {
-      step: "4. Alternative timetable checked",
+      step: t("trace.fallback"),
       detail: ev.fallback
-        ? `Selected: ${ev.fallback.label}`
+        ? t("trace.fallbackSelected", { label: ev.fallback.label })
         : ev.status === "ALERT"
-        ? "No eligible fallback after P90 arrival"
-        : "Not required for current status",
+        ? t("trace.fallbackNone")
+        : t("trace.fallbackNotRequired"),
     },
     {
-      step: "5. SNS notification processed",
+      step: t("trace.sns"),
       detail: ev.sns_dispatched
         ? healthMode === "aws"
-          ? "Dispatched to SNS on this status transition"
-          : "Recorded in local SNS stub (not delivered; AWS mode publishes to SNS)"
-        : "No dispatch (not alert/uncertain or deduplicated)",
+          ? t("trace.snsAws")
+          : t("trace.snsLocal")
+        : t("trace.snsNone"),
     },
   ];
 
@@ -99,26 +110,32 @@ export function ScenarioStudio({
       <section className="rail-section p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E3DA] pb-5">
           <div>
-            <div className="mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">SCENARIO CONTROL · /DEMO</div>
+            <div className="mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">
+              {t("studio.eyebrow")}
+            </div>
             <h1 className="font-display mt-1 text-2xl font-semibold text-[#17382D]">
-              Scenario Studio
+              {t("studio.title")}
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-[#59665F]">
-              Change the conditions and watch the route, connection advice, and safety checks update from the backend result.
+              {t("studio.subtitle")}
             </p>
           </div>
 
           <div className="flex flex-col items-end gap-2">
             <button
+              type="button"
               onClick={onRunSweep}
               disabled={busy || sweepState.status === "loading"}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-md bg-[#17382D] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#285344] disabled:opacity-60"
             >
-              <Play className="h-3.5 w-3.5" />
-              {sweepState.status === "loading" ? "Running Sweep…" : "Run Sweep"}
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              {sweepState.status === "loading"
+                ? t("studio.runningSweep")
+                : t("studio.runSweep")}
             </button>
             {sweepState.message && (
               <span
+                role="status"
                 className={`mono text-[11px] ${
                   sweepState.status === "error" ? "text-[#B84038]" : "text-[#26765A]"
                 }`}
@@ -135,17 +152,23 @@ export function ScenarioStudio({
             const active = activeFixture === f.key;
             return (
               <button
+                type="button"
                 key={f.key}
                 onClick={() => onSelectFixture(f.key)}
                 disabled={busy}
+                aria-pressed={active}
                 className={`min-h-[56px] rounded-lg border p-4 text-left transition-colors ${
                   active
                     ? "border-[#17382D] bg-[#17382D] text-white"
                     : "border-[#D8D1C4] bg-[#F8F6F0] hover:border-[#C65D3A]"
                 }`}
               >
-                <div className={`mono text-xs font-semibold ${active ? "text-[#F1B98F]" : "text-[#17382D]"}`}>{f.title}</div>
-                <div className={`mt-1 text-xs ${active ? "text-[#D6E0D8]" : "text-[#697581]"}`}>{f.summary}</div>
+                <div className={`mono text-xs font-semibold ${active ? "text-[#F1B98F]" : "text-[#17382D]"}`}>
+                  {f.title}
+                </div>
+                <div className={`mt-1 text-xs ${active ? "text-[#D6E0D8]" : "text-[#697581]"}`}>
+                  {f.summary}
+                </div>
               </button>
             );
           })}
@@ -156,12 +179,9 @@ export function ScenarioStudio({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="mono text-[10px] font-bold tracking-[0.16em] text-[#9C4E36]">
-                  ENGINE SELF-CHECK
+                  {t("studio.sweepTitle")}
                 </div>
-                <div className="text-xs text-[#59665F]">
-                  All 7 blueprint fixtures run against the deterministic risk engine and Cedar
-                  policy (does not change the current journey).
-                </div>
+                <div className="text-xs text-[#59665F]">{t("studio.sweepCaption")}</div>
               </div>
               <span
                 className={`mono rounded px-2 py-0.5 text-[11px] font-semibold ${
@@ -175,19 +195,24 @@ export function ScenarioStudio({
             </div>
             <div className="overflow-x-auto rounded-lg border border-[#E7E3DA]">
               <table className="w-full min-w-[620px] border-collapse text-left text-[11px]">
+                <caption className="sr-only">
+                  {t("studio.sweepTitle")}: {t("studio.sweepCaption")}
+                </caption>
                 <thead className="bg-[#F3EBDD] text-[#202C39]">
                   <tr className="mono text-[10px] uppercase tracking-wide">
-                    <th className="px-3 py-2">Fixture</th>
-                    <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Miss risk</th>
-                    <th className="px-3 py-2">Cedar reasons</th>
-                    <th className="px-3 py-2">Result</th>
+                    <th scope="col" className="px-3 py-2">{t("studio.colFixture")}</th>
+                    <th scope="col" className="px-3 py-2">{t("studio.colStatus")}</th>
+                    <th scope="col" className="px-3 py-2">{t("studio.colRisk")}</th>
+                    <th scope="col" className="px-3 py-2">{t("studio.colReasons")}</th>
+                    <th scope="col" className="px-3 py-2">{t("studio.colResult")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sweepState.results.map((r) => (
                     <tr key={r.fixture} className="border-t border-[#E7E3DA] bg-white">
-                      <td className="mono px-3 py-2 font-medium text-[#202C39]">{r.fixture}</td>
+                      <th scope="row" className="mono px-3 py-2 text-left font-medium text-[#202C39]">
+                        {r.fixture}
+                      </th>
                       <td className="px-3 py-2 text-[#202C39]">{r.status}</td>
                       <td className="mono px-3 py-2 text-[#202C39]">
                         {r.risk_percentage != null ? `${r.risk_percentage}%` : "—"}
@@ -215,13 +240,13 @@ export function ScenarioStudio({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="rail-section p-5 sm:p-6">
           <h2 className="font-display text-base font-semibold text-[#202C39]">
-            Decision execution trace
+            {t("trace.title")}
           </h2>
           <ol className="mt-4 space-y-3">
-            {trace.map((t) => (
-              <li key={t.step} className="editorial-inset p-3">
-                <div className="text-xs font-semibold text-[#202C39]">{t.step}</div>
-                <div className="mono mt-1 text-[11px] text-[#697581]">{t.detail}</div>
+            {trace.map((item) => (
+              <li key={item.step} className="editorial-inset p-3">
+                <div className="text-xs font-semibold text-[#202C39]">{item.step}</div>
+                <div className="mono mt-1 text-[11px] text-[#697581]">{item.detail}</div>
               </li>
             ))}
           </ol>
@@ -229,7 +254,9 @@ export function ScenarioStudio({
 
         <section className="rail-section p-5 sm:p-6">
           <button
+            type="button"
             onClick={() => setJsonOpen(!jsonOpen)}
+            aria-expanded={jsonOpen}
             className="flex min-h-[48px] w-full items-center justify-between text-left"
           >
             <div>
@@ -241,9 +268,9 @@ export function ScenarioStudio({
               </p>
             </div>
             {jsonOpen ? (
-              <ChevronUp className="h-4 w-4 text-[#697581]" />
+              <ChevronUp className="h-4 w-4 text-[#697581]" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-[#697581]" />
+              <ChevronDown className="h-4 w-4 text-[#697581]" aria-hidden="true" />
             )}
           </button>
 
