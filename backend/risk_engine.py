@@ -25,6 +25,47 @@ def _miss_probability_pct(expected_slack, delta_sd):
     return (1.0 - _norm_cdf(expected_slack / delta_sd)) * 100.0
 
 
+def _inv_norm_cdf(p):
+    """Inverse standard normal CDF via bisection (no external dependencies)."""
+    lo, hi = -6.0, 6.0
+    for _ in range(48):
+        mid = 0.5 * (lo + hi)
+        if _norm_cdf(mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def compute_tipping_point(
+    slack,
+    leg1_delay_mean,
+    leg2_delay_mean,
+    delta_sd,
+    max_leg_stale_mins,
+    high_risk_pct=45.0,
+    stale_max_mins=30.0,
+    stale_risk_pct=40.0,
+):
+    """Calculate the maximum Leg 1 arrival delay before Cedar denies the connection.
+
+    Uses the exact same policy thresholds as cedar_guard.py (45% high-risk,
+    40% when max_leg_stale_mins > 30, and expected_slack_mins < 0).
+    """
+    is_stale = math.ceil(max_leg_stale_mins) > stale_max_mins
+    effective_risk_cap = stale_risk_pct if is_stale else high_risk_pct
+    z_cap = _inv_norm_cdf(1.0 - effective_risk_cap / 100.0)
+    max_d1_for_risk = slack + leg2_delay_mean - z_cap * delta_sd
+    max_d1_for_slack = slack + leg2_delay_mean
+    max_d1 = min(max_d1_for_risk, max_d1_for_slack)
+    headroom = max_d1 - leg1_delay_mean
+    return {
+        "max_leg1_delay_mins": round(max_d1, 1),
+        "delay_headroom_mins": round(headroom, 1),
+        "limiting_rule": "stale-data-moderate-risk" if is_stale else "high-miss-probability",
+    }
+
+
 def calculate_connection_risk(
     gap_mins,
     transfer_buffer_mins,

@@ -2,11 +2,11 @@ import os
 import re
 import time
 
-from cedar_guard import evaluate_connection_policy
+from cedar_guard import HIGH_RISK_PCT, STALE_MAX_GT_MINS, STALE_RISK_GT_PCT, evaluate_connection_policy
 from data_quality import assess_data_quality
 from explain import explain_result
 from observability import log_event
-from risk_engine import calculate_connection_risk
+from risk_engine import calculate_connection_risk, compute_tipping_point
 import seed
 from storage import dec, get_storage, plain
 
@@ -167,7 +167,7 @@ def compute_result(item, now=None):
     dq = assess_data_quality(j, age1, age2)
 
     if not dq["usable"]:
-        status, risk, verdict, fallback = "UNCERTAIN", None, None, None
+        status, risk, verdict, fallback, tipping_point = "UNCERTAIN", None, None, None, None
     else:
         gap = j["leg2_dep_min"] - j["leg1_arr_min"]
         buf = j["min_transfer_mins"] + j.get("passenger_buffer_mins", 0)
@@ -190,6 +190,16 @@ def compute_result(item, now=None):
         else:
             status = "SAFE"
         fallback = pick_fallback(j, risk) if status == "ALERT" else None
+        tipping_point = compute_tipping_point(
+            risk["slack_mins"],
+            j["leg1_delay_mean"],
+            j["leg2_delay_mean"],
+            risk["uncertainty_sd_mins"],
+            dq["max_leg_stale_mins"],
+            high_risk_pct=float(HIGH_RISK_PCT),
+            stale_max_mins=float(STALE_MAX_GT_MINS),
+            stale_risk_pct=float(STALE_RISK_GT_PCT),
+        )
 
     explanation, explanation_source = explain_result(status, risk, dq, verdict, fallback)
     return {
@@ -197,6 +207,7 @@ def compute_result(item, now=None):
         "title": j["title"],
         "status": status,
         "risk": risk,
+        "tipping_point": tipping_point,
         "data_quality": dq,
         "cedar": verdict,
         "fallback": fallback,

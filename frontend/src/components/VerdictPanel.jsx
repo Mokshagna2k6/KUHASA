@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, CheckCircle2, HelpCircle, ShieldAlert } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Copy, HelpCircle, ShieldAlert } from "lucide-react";
 import { formatMinsToClock } from "../utils/format.js";
 import { translate } from "../utils/i18n.js";
 import { verdictReason } from "../utils/reasons.js";
@@ -29,8 +29,10 @@ const VERDICT_CONFIG = {
 };
 
 export function VerdictPanel({ evaluation, journey, lang = "en" }) {
+  const [copied, setCopied] = useState(false);
   const status = evaluation?.status || "UNCERTAIN";
   const risk = evaluation?.risk;
+  const tp = evaluation?.tipping_point;
   const fallback = evaluation?.fallback;
   const cfg = VERDICT_CONFIG[status] || VERDICT_CONFIG.UNCERTAIN;
   const Icon = cfg.icon;
@@ -38,6 +40,32 @@ export function VerdictPanel({ evaluation, journey, lang = "en" }) {
   const reason = verdictReason(lang, evaluation);
   const hubName = journey?.transfer_name || "the transfer station";
   const hubCode = journey?.transfer_station || "—";
+
+  function handleCopyUpdate() {
+    const route = `${journey?.origin_station || "BSB"} -> ${hubCode} -> ${journey?.destination_station || "NDLS"}`;
+    const riskStr = risk ? `${risk.risk_percentage.toFixed(1)}%` : t("verdict.unavailable");
+    const lines = [
+      `KUHASA (${route}): ${status} (${riskStr})`,
+      t(`verdict.${status}.headline`),
+    ];
+    if (status === "ALERT" && fallback) {
+      lines.push(
+        t("verdict.nextActionFallback", {
+          label: fallback.label,
+          station: hubName,
+          code: hubCode,
+          time: formatMinsToClock(fallback.dep_min),
+        })
+      );
+    }
+    try {
+      navigator.clipboard?.writeText(lines.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
 
   function jumpToBackup(e) {
     e.preventDefault();
@@ -55,16 +83,27 @@ export function VerdictPanel({ evaluation, journey, lang = "en" }) {
       className={`rail-section rail-verdict p-5 sm:p-6 ${cfg.border}`}
     >
       <div className="flex flex-col">
-        <div className="mb-2 flex flex-wrap items-center gap-2.5">
-          <span className="font-mono text-[10px] font-bold tracking-[0.17em] text-[#9C4E36]">
-            {t("verdict.signal")}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[10px] font-bold tracking-[0.1em] ${cfg.pill}`}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-[10px] font-bold tracking-[0.17em] text-[#9C4E36]">
+              {t("verdict.signal")}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[10px] font-bold tracking-[0.1em] ${cfg.pill}`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {status}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopyUpdate}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[#D8D1C4] bg-white px-2.5 py-1 text-xs font-medium text-[#202C39] transition-colors hover:border-[#202C39]/40"
           >
-            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-            {status}
-          </span>
+            {copied ? <Check className="h-3.5 w-3.5 text-[#26765A]" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span>{copied ? t("verdict.copied") : t("verdict.copyUpdate")}</span>
+          </button>
         </div>
 
         <h2 className="font-display text-xl font-semibold text-[#17382D] sm:text-2xl">
@@ -131,6 +170,14 @@ export function VerdictPanel({ evaluation, journey, lang = "en" }) {
             {t("verdict.why")}
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-[#202C39]">{reason}</p>
+          {(status === "SAFE" || status === "WATCH") && tp && tp.delay_headroom_mins > 0 && (
+            <p className="mono mt-2 border-t border-[#E7E3DA] pt-2 text-[11px] text-[#59665F]">
+              {t("verdict.tippingPoint", {
+                maxDelay: tp.max_leg1_delay_mins,
+                headroom: tp.delay_headroom_mins,
+              })}
+            </p>
+          )}
         </div>
       </div>
     </motion.section>

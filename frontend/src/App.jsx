@@ -70,6 +70,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
   const [error, setError] = useState(null);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [sweepState, setSweepState] = useState({
     status: "idle",
@@ -116,10 +117,21 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if (data && !isDemo) {
+      try {
+        window.sessionStorage.setItem("kuhasa_last_snapshot", JSON.stringify(data));
+      } catch {
+        /* storage unavailable */
+      }
+    }
+  }, [data, isDemo]);
+
   // ---------- initial load + mode ----------
   async function loadInitial(signal) {
     setLoading(true);
     setError(null);
+    setOfflineMode(false);
     lastActionRef.current = null;
     // Opening /demo directly must bootstrap this tab's isolated session, not
     // the shared passenger journey, so the first fixture click and the first
@@ -147,9 +159,26 @@ export default function App() {
         const hJson = await hRes.json();
         setHealthMode(hJson.mode || "local");
       }
+      setOfflineMode(false);
       setNow(Date.now());
     } catch (err) {
       if (signal?.aborted || err.name === "AbortError") return;
+      const isNetworkOffline =
+        err instanceof TypeError ||
+        (typeof navigator !== "undefined" && navigator.onLine === false);
+      if (!demoEntry && isNetworkOffline) {
+        try {
+          const cached = window.sessionStorage.getItem("kuhasa_last_snapshot");
+          if (cached) {
+            setData(JSON.parse(cached));
+            setOfflineMode(true);
+            setNow(Date.now());
+            return;
+          }
+        } catch {
+          /* ignore storage parse errors */
+        }
+      }
       setError(errText(err));
       lastActionRef.current = () => loadInitial();
     } finally {
@@ -469,6 +498,15 @@ export default function App() {
           className="mx-auto max-w-[1320px] space-y-6 px-4 py-6 sm:px-8 sm:py-9"
           aria-busy={pending}
         >
+          {offlineMode && (
+            <div
+              role="status"
+              className="editorial-card border-l-4 border-l-[#D59A35] px-4 py-3 text-xs text-[#202C39]"
+            >
+              {t("app.offlineBanner")}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"

@@ -1,5 +1,5 @@
 from data_quality import assess_data_quality
-from risk_engine import calculate_connection_risk
+from risk_engine import calculate_connection_risk, compute_tipping_point
 from cedar_guard import evaluate_connection_policy
 import seed
 
@@ -27,6 +27,19 @@ def test_all_fixtures():
         if not verdict["allowed"]:
             assert set(EXPECT[name][2]) == set(verdict["reasons"]), (name, verdict)
         print(f"{name:14s} risk={risk['risk_percentage']:5.1f}%  verdict={verdict}")
+
+
+def test_tipping_point_boundary():
+    tp = compute_tipping_point(
+        slack=33.0,
+        leg1_delay_mean=30.0,
+        leg2_delay_mean=0.0,
+        delta_sd=12.0,
+        max_leg_stale_mins=2.0,
+    )
+    assert tp["delay_headroom_mins"] > 0
+    assert tp["max_leg1_delay_mins"] > 30.0
+    assert tp["limiting_rule"] == "high-miss-probability"
 
 
 if __name__ == "__main__":

@@ -256,31 +256,44 @@ export function ScenarioStudio({
         </button>
 
         {traceOpen && (
-          <div id="studio-technical" className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div id="studio-technical" className="mt-4 space-y-4">
             <div className="editorial-inset p-4">
-              <h3 className="font-display text-base font-semibold text-[#202C39]">
-                {t("trace.title")}
-              </h3>
-              <ol className="mt-3 space-y-3">
-                {trace.map((item) => (
-                  <li key={item.step} className="rounded border border-[#E7E3DA] bg-white p-3">
-                    <div className="text-xs font-semibold text-[#202C39]">{item.step}</div>
-                    <div className="mono mt-1 text-[11px] text-[#697581]">{item.detail}</div>
-                  </li>
-                ))}
-              </ol>
+              <div className="mono text-[10px] font-bold tracking-[0.14em] text-[#9C4E36]">
+                {t("studio.invariantsTitle")}
+              </div>
+              <ul className="mt-2 grid grid-cols-1 gap-2 text-xs text-[#202C39] sm:grid-cols-3">
+                <li className="rounded border border-[#E7E3DA] bg-white px-3 py-2">{t("studio.inv1")}</li>
+                <li className="rounded border border-[#E7E3DA] bg-white px-3 py-2">{t("studio.inv2")}</li>
+                <li className="rounded border border-[#E7E3DA] bg-white px-3 py-2">{t("studio.inv3")}</li>
+              </ul>
             </div>
 
-            <div className="editorial-inset p-4">
-              <h3 className="font-display text-base font-semibold text-[#202C39]">
-                Technical JSON inspector
-              </h3>
-              <p className="text-xs text-[#697581]">
-                Raw backend evaluation, Cedar verdict, and SNS payload
-              </p>
-              <pre className="mono mt-3 max-h-[320px] overflow-auto rounded-lg border border-[#E7E3DA] bg-[#F6F4EF] p-3 text-[11px] leading-relaxed text-[#202C39]">
-                {JSON.stringify(data?.evaluation, null, 2)}
-              </pre>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="editorial-inset p-4">
+                <h3 className="font-display text-base font-semibold text-[#202C39]">
+                  {t("trace.title")}
+                </h3>
+                <ol className="mt-3 space-y-3">
+                  {trace.map((item) => (
+                    <li key={item.step} className="rounded border border-[#E7E3DA] bg-white p-3">
+                      <div className="text-xs font-semibold text-[#202C39]">{item.step}</div>
+                      <div className="mono mt-1 text-[11px] text-[#697581]">{item.detail}</div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="editorial-inset p-4">
+                <h3 className="font-display text-base font-semibold text-[#202C39]">
+                  Technical JSON inspector
+                </h3>
+                <p className="text-xs text-[#697581]">
+                  Raw backend evaluation, Cedar verdict, and SNS payload
+                </p>
+                <pre className="mono mt-3 max-h-[320px] overflow-auto rounded-lg border border-[#E7E3DA] bg-[#F6F4EF] p-3 text-[11px] leading-relaxed text-[#202C39]">
+                  {JSON.stringify(data?.evaluation, null, 2)}
+                </pre>
+              </div>
             </div>
           </div>
         )}

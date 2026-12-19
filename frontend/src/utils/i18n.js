@@ -16,6 +16,7 @@ const EN = {
   "app.errorTitle": "Connection telemetry unavailable",
   "app.errorBody": "We could not reach the risk service. Check your connection and try again.",
   "app.retry": "Retry",
+  "app.offlineBanner": "Offline mode: showing your last cached connection snapshot. Freshness continues aging in real time.",
   "app.footer":
     "Timetables and train status are demonstration data. KUHASA does not use a live train feed and does not show seat availability.",
 
@@ -30,6 +31,9 @@ const EN = {
   "verdict.nextActionNone":
     "No seeded alternative departs after the P90 arrival estimate. Confirm with station staff.",
   "verdict.viewBackup": "View backup plan",
+  "verdict.tippingPoint": "Tipping point: stays within policy up to +{maxDelay} min incoming delay (+{headroom} min headroom at current freshness).",
+  "verdict.copyUpdate": "Copy update",
+  "verdict.copied": "Copied",
   "verdict.SAFE.headline": "Your connection is on track.",
   "verdict.SAFE.summary": "The selected timetable and recent updates leave a workable transfer margin.",
   "verdict.WATCH.headline": "Monitor this transfer closely.",
@@ -180,6 +184,10 @@ const EN = {
   "studio.colRisk": "Miss risk",
   "studio.colReasons": "Cedar reasons",
   "studio.colResult": "Result",
+  "studio.invariantsTitle": "VERIFIED ENGINE INVARIANTS (PROPERTY-TESTED)",
+  "studio.inv1": "Staler updates strictly widen uncertainty (never look more certain)",
+  "studio.inv2": "Missing or >60m telemetry always returns UNCERTAIN (never SAFE)",
+  "studio.inv3": "Positive shared-fog correlation narrows Δσ vs independent legs",
 
   "trace.title": "Decision execution trace",
   "trace.received": "1. Train data received",
@@ -272,6 +280,7 @@ const HI = {
   "app.errorTitle": "कनेक्शन डेटा उपलब्ध नहीं है",
   "app.errorBody": "जोखिम सेवा से संपर्क नहीं हो सका। कनेक्शन जाँचें और फिर से प्रयास करें।",
   "app.retry": "पुनः प्रयास करें",
+  "app.offlineBanner": "ऑफ़लाइन मोड: आपका अंतिम सहेजा गया कनेक्शन स्नैपशॉट दिखाया जा रहा है। अपडेट आयु वास्तविक समय में बढ़ रही है।",
   "app.footer":
     "समय-सारिणी और ट्रेन की स्थिति प्रदर्शन हेतु सिम्युलेटेड डेटा है। KUHASA किसी लाइव ट्रेन फ़ीड का उपयोग नहीं करता और सीट उपलब्धता नहीं दिखाता।",
 
@@ -286,6 +295,9 @@ const HI = {
   "verdict.nextActionNone":
     "P90 आगमन अनुमान के बाद कोई सीडेड विकल्प प्रस्थान नहीं करता। स्टेशन कर्मचारियों से पुष्टि करें।",
   "verdict.viewBackup": "वैकल्पिक योजना देखें",
+  "verdict.tippingPoint": "सीमा बिंदु: मौजूदा ताज़गी पर +{maxDelay} मिनट आने वाली देरी तक नीति के भीतर (+{headroom} मिनट शेष)।",
+  "verdict.copyUpdate": "अपडेट कॉपी करें",
+  "verdict.copied": "कॉपी हो गया",
   "verdict.SAFE.headline": "आपका कनेक्शन सही रास्ते पर है।",
   "verdict.SAFE.summary": "चुनी गई समय-सारिणी और हाल के अपडेट पर्याप्त ट्रांसफर समय देते हैं।",
   "verdict.WATCH.headline": "इस ट्रांसफर पर करीब से नज़र रखें।",
@@ -436,6 +448,10 @@ const HI = {
   "studio.colRisk": "छूटने का जोखिम",
   "studio.colReasons": "Cedar कारण",
   "studio.colResult": "परिणाम",
+  "studio.invariantsTitle": "सत्यापित इंजन अपरिवर्तनीय नियम (प्रॉपर्टी-परीक्षित)",
+  "studio.inv1": "पुराने अपडेट हमेशा अनिश्चितता बढ़ाते हैं (कभी अधिक निश्चित नहीं दिखते)",
+  "studio.inv2": "अधूरा या >60मि डेटा हमेशा UNCERTAIN देता है (कभी SAFE नहीं)",
+  "studio.inv3": "साझा कोहरा सहसंबंध स्वतंत्र चरणों की तुलना में Δσ को संकरा करता है",
 
   "trace.title": "निर्णय निष्पादन ट्रेस",
   "trace.received": "1. ट्रेन डेटा प्राप्त",
