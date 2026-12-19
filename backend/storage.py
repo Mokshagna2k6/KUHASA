@@ -1,7 +1,10 @@
 import json
 import os
+import threading
 from decimal import Decimal
 from pathlib import Path
+
+from botocore.config import Config
 
 
 def dec(obj):
@@ -27,11 +30,17 @@ def plain(obj):
 
 
 class LocalTable:
-    """In-memory + JSON-backed DynamoDB-compatible single-table store for local dev."""
+    """In-memory + JSON-backed DynamoDB-compatible single-table store for local dev.
+
+    Uses a process lock and atomic rename so concurrent local requests cannot corrupt
+    or partially overwrite local_state.json.
+    """
 
     def __init__(self, path=None):
-        self.path = Path(path) if path else Path(__file__).parent / "local_state.json"
+        default_path = os.environ.get("LOCAL_STATE_PATH")
+        self.path = Path(path) if path else Path(default_path) if default_path else Path(__file__).parent / "local_state.json"
         self.items = {}
+        self._lock = threading.RLock()
         self._load()
 
     def _load(self):
@@ -43,51 +52,66 @@ class LocalTable:
                 self.items = {}
 
     def _save(self):
-        self.path.write_text(json.dumps({"items": self.items}, default=float, indent=2))
+        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+        tmp.write_text(json.dumps({"items": self.items}, default=float, indent=2))
+        os.replace(tmp, self.path)
 
     @staticmethod
     def _key(pk, sk):
         return f"{pk}||{sk}"
 
     def get_item(self, Key):
-        k = self._key(Key["PK"], Key["SK"])
-        item = self.items.get(k)
-        return {"Item": plain(item)} if item is not None else {}
+        with self._lock:
+            k = self._key(Key["PK"], Key["SK"])
+            item = self.items.get(k)
+            return {"Item": plain(item)} if item is not None else {}
 
     def put_item(self, Item):
-        p = plain(Item)
-        k = self._key(p["PK"], p["SK"])
-        self.items[k] = p
-        self._save()
+        with self._lock:
+            p = plain(Item)
+            k = self._key(p["PK"], p["SK"])
+            self.items[k] = p
+            self._save()
 
     def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, ConditionExpression=None):
-        k = self._key(Key["PK"], Key["SK"])
-        item = dict(self.items.get(k, {"PK": Key["PK"], "SK": Key["SK"]}))
+        with self._lock:
+            k = self._key(Key["PK"], Key["SK"])
+            item = dict(self.items.get(k, {"PK": Key["PK"], "SK": Key["SK"]}))
 
-        if ConditionExpression and "last_notified_status <> :s" in ConditionExpression:
-            target = plain(ExpressionAttributeValues[":s"])
-            if "last_notified_status" in item and item["last_notified_status"] == target:
-                raise RuntimeError("ConditionalCheckFailedException: already notified")
+            if ConditionExpression:
+                # Supported conditions used by KUHASA:
+                #   attribute_not_exists(last_notified_status) OR last_notified_status <> :s
+                #   last_notified_status <> :s
+                target = plain(ExpressionAttributeValues[":s"]) if ":s" in ExpressionAttributeValues else None
+                allows_missing = "attribute_not_exists" in ConditionExpression
+                if target is not None:
+                    current = item.get("last_notified_status")
+                    if current is not None and current == target:
+                        raise RuntimeError("ConditionalCheckFailedException: already notified")
+                    if current is None and not allows_missing:
+                        raise RuntimeError("ConditionalCheckFailedException: attribute missing")
 
-        # Parse simple SET a = :x, b = :y expressions
-        expr = UpdateExpression.replace("SET ", "").strip()
-        for part in expr.split(","):
-            field, placeholder = [p.strip() for p in part.split("=")]
-            item[field] = plain(ExpressionAttributeValues[placeholder])
+            # Parse simple SET a = :x, b = :y expressions
+            expr = UpdateExpression.replace("SET ", "").strip()
+            for part in expr.split(","):
+                field, placeholder = [p.strip() for p in part.split("=")]
+                item[field] = plain(ExpressionAttributeValues[placeholder])
 
-        self.items[k] = item
-        self._save()
+            self.items[k] = item
+            self._save()
 
     def query_alerts(self, journey_id):
-        prefix = f"ALERT#{journey_id}||"
-        alerts = [v for k, v in self.items.items() if k.startswith(prefix)]
+        with self._lock:
+            prefix = f"ALERT#{journey_id}||"
+            alerts = [plain(v) for k, v in self.items.items() if k.startswith(prefix)]
         alerts.sort(key=lambda x: x.get("SK", ""), reverse=True)
         return alerts
 
     def clear_alerts(self, journey_id):
-        prefix = f"ALERT#{journey_id}||"
-        self.items = {k: v for k, v in self.items.items() if not k.startswith(prefix)}
-        self._save()
+        with self._lock:
+            prefix = f"ALERT#{journey_id}||"
+            self.items = {k: v for k, v in self.items.items() if not k.startswith(prefix)}
+            self._save()
 
 
 class LocalSns:
@@ -103,6 +127,14 @@ class LocalSns:
         return {"MessageId": f"local-{len(self.messages)}"}
 
 
+def _aws_config():
+    return Config(
+        connect_timeout=2,
+        read_timeout=4,
+        retries={"max_attempts": 2, "mode": "standard"},
+    )
+
+
 def get_storage():
     """Return DynamoDB table & SNS client if configured, else local adapters."""
     table_name = os.environ.get("TABLE_NAME")
@@ -110,7 +142,8 @@ def get_storage():
     if table_name and topic_arn:
         import boto3
 
-        ddb = boto3.resource("dynamodb")
-        sns = boto3.client("sns")
+        cfg = _aws_config()
+        ddb = boto3.resource("dynamodb", config=cfg)
+        sns = boto3.client("sns", config=cfg)
         return ddb.Table(table_name), sns, False
     return LocalTable(), LocalSns(), True

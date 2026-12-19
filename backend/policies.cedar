@@ -1,4 +1,4 @@
-// policies.cedar — all three forbid rules can fire independently
+// policies.cedar — generated from the constants in cedar_guard.py; all three forbid rules can fire independently
 @id("negative-expected-slack")
 forbid (principal, action == Action::"RecommendConnection", resource)
 when { context.expected_slack_mins < 0 };
