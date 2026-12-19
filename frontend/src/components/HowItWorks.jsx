@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import { translate } from "../utils/i18n.js";
 import { RiskDistribution } from "./RiskDistribution.jsx";
 
@@ -55,6 +55,36 @@ export function HowItWorks({ evaluation, defaultOpen = false, lang = "en" }) {
             className="overflow-hidden border-t border-[#E7E3DA]"
           >
             <div className="space-y-8 p-6 sm:p-8">
+              {/* 0. Decision Pipeline Strip */}
+              <div>
+                <div className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#697581]">
+                  {t("how.pipelineTitle")}
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                  {[
+                    { title: t("how.pipe1"), sub: t("how.pipe1Sub") },
+                    { title: t("how.pipe2"), sub: t("how.pipe2Sub") },
+                    { title: t("how.pipe3"), sub: t("how.pipe3Sub") },
+                    { title: t("how.pipe4"), sub: t("how.pipe4Sub") },
+                    { title: t("how.pipe5"), sub: t("how.pipe5Sub") },
+                  ].map((step, idx, arr) => (
+                    <div
+                      key={step.title}
+                      className="editorial-inset relative flex flex-col justify-between p-3"
+                    >
+                      <div className="mono text-xs font-semibold text-[#202C39]">{step.title}</div>
+                      <div className="mt-1 text-[11px] leading-snug text-[#697581]">{step.sub}</div>
+                      {idx < arr.length - 1 && (
+                        <ArrowRight
+                          className="absolute -right-2.5 top-1/2 hidden h-3.5 w-3.5 -translate-y-1/2 text-[#C65D3A] sm:block"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* 1. Risk Intelligence */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr] lg:items-center">
                 <div>
@@ -165,6 +195,10 @@ export function HowItWorks({ evaluation, defaultOpen = false, lang = "en" }) {
                   <blockquote className="mt-4 rounded border border-[#E7E3DA] bg-white p-4 text-sm leading-relaxed text-[#202C39]">
                     {evaluation?.explanation}
                   </blockquote>
+
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-[#697581]">
+                    {t("how.postCheck")}
+                  </p>
                 </div>
               </div>
             </div>
