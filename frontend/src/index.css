@@ -72,6 +72,7 @@ h1, h2, h3, .font-display {
   --night-muted: #a9bcc5;
   --night-border: #2b4451;
   --night-divider: #29414d;
+  --night-hover: #1b3644;
 }
 
 html[data-theme="night"] body {
@@ -88,8 +89,24 @@ html[data-theme="night"] body {
 [data-theme="night"] main [class*="bg-[#F8F6F0]"],
 [data-theme="night"] main [class*="bg-[#EDE8DE]"],
 [data-theme="night"] main [class*="bg-[#F3EBDD]"],
+[data-theme="night"] main [class*="bg-[#FFFDF8]"],
 [data-theme="night"] main [class*="bg-white"] {
   background-color: var(--night-inset) !important;
+}
+
+/* Train picker options need a visible hover/selected band against the inset list. */
+[data-theme="night"] main [role="listbox"] {
+  background-color: var(--night-surface) !important;
+}
+
+[data-theme="night"] main [role="option"]:hover,
+[data-theme="night"] main [role="option"][aria-selected="true"] {
+  background-color: var(--night-hover) !important;
+}
+
+/* Progress track and other flat beige fills. */
+[data-theme="night"] main [class*="bg-[#E7E3DA]"] {
+  background-color: var(--night-border) !important;
 }
 
 [data-theme="night"] .editorial-card,
@@ -113,13 +130,13 @@ html[data-theme="night"] body {
 [data-theme="night"] main [class*="text-[#202C39]"],
 [data-theme="night"] main [class*="text-[#17382D]"],
 [data-theme="night"] main [class*="text-[#49535E]"],
-[data-theme="night"] main [class*="text-[#64736B]"],
-[data-theme="night"] main [class*="text-[#69736B]"],
 [data-theme="night"] main [class*="text-[#79513D]"] {
   color: var(--night-ink) !important;
 }
 
 [data-theme="night"] main [class*="text-[#59665F]"],
+[data-theme="night"] main [class*="text-[#64736B]"],
+[data-theme="night"] main [class*="text-[#69736B]"],
 [data-theme="night"] main [class*="text-[#697581]"] {
   color: var(--night-muted) !important;
 }
