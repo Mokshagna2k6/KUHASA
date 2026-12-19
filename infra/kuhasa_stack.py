@@ -9,15 +9,18 @@ from aws_cdk import (
     aws_apigatewayv2_integrations as integrations,
     aws_cloudfront as cloudfront,
     aws_cloudfront_origins as origins,
+    aws_cloudwatch as cloudwatch,
     aws_dynamodb as dynamodb,
     aws_events as events,
     aws_events_targets as targets,
     aws_iam as iam,
     aws_lambda as _lambda,
+    aws_logs as logs,
     aws_s3 as s3,
     aws_s3_deployment as s3deploy,
     aws_sns as sns,
     aws_sns_subscriptions as subs,
+    aws_sqs as sqs,
 )
 from constructs import Construct
 
@@ -57,13 +60,21 @@ class KuhasaStack(Stack):
             "MODEL_ID": "amazon.nova-lite-v1:0",
         }
 
+        worker_dlq = sqs.Queue(
+            self,
+            "KuhasaWorkerDlq",
+            retention_period=Duration.days(7),
+            encryption=sqs.QueueEncryption.SQS_MANAGED,
+        )
+
         api_fn = _lambda.DockerImageFunction(
             self,
             "KuhasaApiFunction",
             code=_lambda.DockerImageCode.from_image_asset(backend_dir),
-            timeout=Duration.seconds(30),
+            timeout=Duration.seconds(25),
             memory_size=512,
             environment=common_env,
+            log_retention=logs.RetentionDays.TWO_WEEKS,
         )
 
         worker_fn = _lambda.DockerImageFunction(
@@ -72,9 +83,10 @@ class KuhasaStack(Stack):
             code=_lambda.DockerImageCode.from_image_asset(
                 backend_dir, cmd=["handler.lambda_handler"]
             ),
-            timeout=Duration.seconds(30),
+            timeout=Duration.seconds(25),
             memory_size=512,
             environment=common_env,
+            log_retention=logs.RetentionDays.TWO_WEEKS,
         )
 
         for fn in (api_fn, worker_fn):
@@ -91,7 +103,43 @@ class KuhasaStack(Stack):
             self,
             "KuhasaPeriodicEval",
             schedule=events.Schedule.rate(Duration.minutes(5)),
-            targets=[targets.LambdaFunction(worker_fn)],
+            targets=[
+                targets.LambdaFunction(
+                    worker_fn,
+                    dead_letter_queue=worker_dlq,
+                    retry_attempts=2,
+                )
+            ],
+        )
+
+        # Operational alarms: invocation failures and undelivered scheduled work.
+        alarm_common = {
+            "threshold": 1,
+            "evaluation_periods": 1,
+            "treat_missing_data": cloudwatch.TreatMissingData.NOT_BREACHING,
+        }
+        cloudwatch.Alarm(
+            self,
+            "KuhasaApiErrorsAlarm",
+            metric=api_fn.metric_errors(period=Duration.minutes(5)),
+            alarm_description="KUHASA API Lambda reported one or more errors in 5 minutes.",
+            **alarm_common,
+        )
+        cloudwatch.Alarm(
+            self,
+            "KuhasaWorkerErrorsAlarm",
+            metric=worker_fn.metric_errors(period=Duration.minutes(5)),
+            alarm_description="KUHASA scheduled evaluation Lambda reported errors.",
+            **alarm_common,
+        )
+        cloudwatch.Alarm(
+            self,
+            "KuhasaWorkerDlqAlarm",
+            metric=worker_dlq.metric_approximate_number_of_messages_visible(
+                period=Duration.minutes(5)
+            ),
+            alarm_description="KUHASA scheduled evaluation failed all retries and reached its DLQ.",
+            **alarm_common,
         )
 
         http_api = apigwv2.HttpApi(
@@ -115,6 +163,7 @@ class KuhasaStack(Stack):
         CfnOutput(self, "ApiUrl", value=api_url)
         CfnOutput(self, "TableName", value=table.table_name)
         CfnOutput(self, "TopicArn", value=topic.topic_arn)
+        CfnOutput(self, "WorkerDlqArn", value=worker_dlq.queue_arn)
 
         host_frontend = self.node.try_get_context("host_frontend")
         if host_frontend is None:
