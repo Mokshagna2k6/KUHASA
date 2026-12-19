@@ -90,26 +90,14 @@ def ensure_seeded(table, journey_id="demo-1"):
     return item
 
 
-def evaluate(item, table=None, sns_client=None, notify=True):
-    """Core evaluation + transition-only history and transition-only SNS publishing.
+def compute_result(item, now=None):
+    """Pure evaluation of a journey snapshot: risk, Cedar, fallback, explanation.
 
-    Alert semantics:
-      - An SNS message is published only when status enters ALERT or UNCERTAIN
-        from a different status (SAFE/WATCH/NONE/other alert class).
-      - Re-evaluating the same status does not re-notify.
-      - Returning to SAFE/WATCH clears last_notified_status, so a later fresh
-        ALERT/UNCERTAIN transition notifies again.
-      - If publish fails after the conditional claim, the claim is reverted and
-        the failure is logged so a later evaluation can retry.
+    Performs no writes and never publishes to SNS. Used by the stateless
+    what-if pair explorer as well as the persisted evaluate() flow.
     """
-    if table is None or sns_client is None:
-        default_table, default_sns, _ = get_storage()
-        table = table or default_table
-        sns_client = sns_client or default_sns
-
-    started = time.time()
+    now = time.time() if now is None else now
     j = plain(item)
-    now = started
     journey_id = j["journey_id"]
     age1 = None if j.get("leg1_update_ts") is None else (now - j["leg1_update_ts"]) / 60.0
     age2 = None if j.get("leg2_update_ts") is None else (now - j["leg2_update_ts"]) / 60.0
@@ -141,7 +129,7 @@ def evaluate(item, table=None, sns_client=None, notify=True):
         fallback = pick_fallback(j, risk) if status == "ALERT" else None
 
     explanation, explanation_source = explain_result(status, risk, dq, verdict, fallback)
-    result = {
+    return {
         "journey_id": journey_id,
         "title": j["title"],
         "status": status,
@@ -154,6 +142,36 @@ def evaluate(item, table=None, sns_client=None, notify=True):
         "model_version": "mvp-3",
         "evaluated_at": int(now),
     }
+
+
+def evaluate(item, table=None, sns_client=None, notify=True):
+    """Core evaluation + transition-only history and transition-only SNS publishing.
+
+    Alert semantics:
+      - An SNS message is published only when status enters ALERT or UNCERTAIN
+        from a different status (SAFE/WATCH/NONE/other alert class).
+      - Re-evaluating the same status does not re-notify.
+      - Returning to SAFE/WATCH clears last_notified_status, so a later fresh
+        ALERT/UNCERTAIN transition notifies again.
+      - If publish fails after the conditional claim, the claim is reverted and
+        the failure is logged so a later evaluation can retry.
+    """
+    if table is None or sns_client is None:
+        default_table, default_sns, _ = get_storage()
+        table = table or default_table
+        sns_client = sns_client or default_sns
+
+    started = time.time()
+    j = plain(item)
+    now = started
+    journey_id = j["journey_id"]
+    result = compute_result(j, now=now)
+    status = result["status"]
+    risk = result["risk"]
+    verdict = result["cedar"]
+    dq = result["data_quality"]
+    explanation = result["explanation"]
+    explanation_source = result["explanation_source"]
 
     prev_status = j.get("last_status", "NONE")
     changed = status != prev_status

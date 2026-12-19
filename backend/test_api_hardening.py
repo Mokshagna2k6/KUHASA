@@ -65,18 +65,57 @@ def test_demo_sessions_are_isolated_and_track_active_fixture():
 
 def test_fixture_resets_buffer_and_correlation():
     sid = "demo-112233445566"
-    # Apply fog pair produces correlation, then fixture snaps back to blueprint
-    r = client.post(
-        "/api/pair/evaluate",
-        json={"leg1_id": "l1-12559", "leg2_id": "l2-12301", "fog_profile": "dense_night"},
-    )
+    assert client.get(f"/api/journey/{sid}").status_code == 200
+    # Apply a fog profile (adds correlation/staleness), then fixture snaps back
+    fog = client.post(f"/api/journey/{sid}/fog/dense_night")
+    assert fog.status_code == 200
+    assert fog.json()["evaluation"]["risk"]["delay_correlation"] > 0
+    r = client.post(f"/api/journey/{sid}/fixture/patchy")
     assert r.status_code == 200
-    pair_j = r.json()["journey"]["journey_id"]
-    client.post(f"/api/journey/{pair_j}/fixture/patchy")
-    ev = client.get(f"/api/journey/{pair_j}").json()["evaluation"]
+    ev = r.json()["evaluation"]
     assert ev["risk"]["risk_percentage"] == 44.3
     assert ev["risk"]["delay_correlation"] == 0.0
     assert ev["cedar"]["reasons"] == ["stale-data-moderate-risk"]
+
+
+def test_pair_evaluate_is_stateless_isolated_and_never_alerts():
+    import app as app_module
+
+    demo_alerts_before = client.get("/api/journey/demo-1").json()["alerts"]
+    before = len(app_module._SNS.messages)
+    payload = {
+        "leg1_id": "l1-12559",
+        "leg2_id": "l2-14163",
+        "fog_profile": "dense_night",
+        "passenger_buffer_mins": 0,
+    }
+    r1 = client.post("/api/pair/evaluate", json=payload)
+    r2 = client.post("/api/pair/evaluate", json=payload)
+    assert r1.status_code == r2.status_code == 200
+    b1, b2 = r1.json(), r2.json()
+    assert b1["evaluation"]["status"] == "ALERT"
+    assert b1["alerts"] == []
+    assert "sns_dispatched" not in b1["evaluation"]
+    assert "transition_recorded" not in b1["evaluation"]
+    assert b1["journey"]["leg1_train"].endswith("(simulated)")
+
+    # No SNS side effects, even on an ALERT, and no persisted journey row.
+    assert len(app_module._SNS.messages) == before
+    pair_j = b1["journey"]["journey_id"]
+    assert client.get(f"/api/journey/{pair_j}").status_code == 404
+    assert client.post(f"/api/journey/{pair_j}/fixture/safe").status_code == 404
+    assert client.post(f"/api/journey/{pair_j}/evaluate").status_code == 404
+
+    # Repeated evaluation is independent and identical apart from timing noise.
+    assert b2["evaluation"]["status"] == "ALERT"
+    assert b2["alerts"] == []
+    assert abs(
+        b1["evaluation"]["risk"]["risk_percentage"]
+        - b2["evaluation"]["risk"]["risk_percentage"]
+    ) < 0.5
+
+    # The tracked demo-1 journey's alerts are untouched by pair what-ifs.
+    assert client.get("/api/journey/demo-1").json()["alerts"] == demo_alerts_before
 
 
 def test_first_get_does_not_publish_sns():

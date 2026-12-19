@@ -20,7 +20,7 @@ from cedar_guard import (
     evaluate_connection_policy,
 )
 from data_quality import assess_data_quality
-from handler import ensure_seeded, evaluate, is_demo_journey_id
+from handler import compute_result, ensure_seeded, evaluate, is_demo_journey_id
 from risk_engine import BASE_SD_MINS, STALE_SD_PER_MIN, calculate_connection_risk
 import seed
 from storage import dec, get_storage, plain
@@ -177,12 +177,12 @@ def evaluate_pair(body: PairEvaluateInput):
         a1 = a1 + prof["age_add"]
         correlation = float(prof.get("corr", 0.0))
 
+    # Pair exploration is stateless: no shared journey row, no alert history,
+    # and no SNS side effects. Two visitors checking the same pair can never
+    # affect each other's state, and what-if clicks never spam the alert topic.
     jid = f"pair-{l1['id']}-{l2['id']}"
     now = time.time()
-    existing = _TABLE.get_item(Key={"PK": f"JOURNEY#{jid}", "SK": "META"}).get("Item", {})
     item = {
-        "PK": f"JOURNEY#{jid}",
-        "SK": "META",
         "journey_id": jid,
         "title": f"{l1['from_name']} to {l2['to_name']} via {l1['to_name']}",
         "origin_station": l1["from_code"],
@@ -204,16 +204,13 @@ def evaluate_pair(body: PairEvaluateInput):
         "leg_correlation": correlation,
         "active_fixture": None,
         "fog_profile": body.fog_profile if body.fog_profile in seed.FOG_PROFILES else None,
-        "last_status": existing.get("last_status", "NONE"),
-        "last_notified_status": existing.get("last_notified_status", "NONE"),
     }
-    _TABLE.put_item(Item=dec(item))
-    result = evaluate(item, table=_TABLE, sns_client=_SNS)
+    result = compute_result(item, now=now)
     return {
-        "journey": plain(_load_seeded_or_404(jid)),
+        "journey": plain(item),
         "evaluation": result,
-        "alerts": _alerts_for(jid),
-        "sns_log": _sns_log(),
+        "alerts": [],
+        "sns_log": [],
     }
 
 
