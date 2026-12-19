@@ -65,7 +65,7 @@ Varanasi → Kanpur Central (CNB) → New Delhi, 45-minute scheduled gap, 12-min
    Context values are integers for Cedar: expected slack and risk are floored (44.99% floors to 44 and does not trip `>= 45`; any negative slack floors to ≤ −1), while max staleness is ceiled (30.01 min becomes 31 and trips `> 30`). The policy file, thresholds, and rule-name mapping are generated from one set of constants in `backend/cedar_guard.py`.
 4. **Verifiable fallback selection.** On ALERT, `pick_fallback` chooses the earliest seeded hub service departing at or after `scheduled_leg1_arrival + (μ₁ + 1.282 × σ₁) + transfer_buffer`, excluding the original onward train.
 5. **Alerts only on meaningful transitions.** `ALERT#` history records only status changes; SNS uses a DynamoDB conditional update so a repeated ALERT/UNCERTAIN evaluation does not re-notify. Returning to SAFE/WATCH clears the claim. If `sns.publish` fails, the claim is reverted and logged so a later evaluation retries instead of silently losing the alert.
-6. **Bedrock labels itself honestly.** The explanation response carries `explanation_source: "bedrock" | "template"`. The UI shows "Bedrock Nova Lite" only when Nova Lite actually produced text that passed a deterministic output check (length, required closing sentence, status and percentage consistency), using short connect/read timeouts and no retry storm. Otherwise it shows "Template fallback". Explanations are cached by a hash of the exact facts. The explanation cannot change risk, Cedar outcomes, or the fallback.
+6. **Bedrock labels itself honestly.** The explanation response carries `explanation_source: "bedrock" | "template"`. The technical notes show "Bedrock Nova Lite" only when Nova Lite actually produced the displayed text and it passed a deterministic output check (length, required closing sentence, status and percentage consistency), using short connect/read timeouts and no retry storm. Otherwise they show "Template fallback". The passenger verdict uses a separate deterministic reason. Explanations are cached by a hash of the exact facts. The explanation cannot change risk, Cedar outcomes, or the fallback.
 
 ## Architecture at a glance
 
@@ -177,6 +177,8 @@ npm run dev        # http://localhost:5173  ( /demo for Scenario Studio )
 
 `DISABLE_BEDROCK=1` is optional locally: without it the backend tries Bedrock with default AWS credentials, short timeouts, and falls back to the template (clearly labelled). Local state is stored in `backend/local_state.json` (gitignored); tests use per-test temporary files and never touch it. Demo Mode creates `demo-<16 hex>` per browser tab; opening `/demo` directly resets that tab's session on load, and the EventBridge worker and passenger default use `demo-1`. `POST /api/journey/<id>/reset` restores SAFE and clears that journey's alerts and local SNS log. What-if pair changes from the passenger controls call the stateless `POST /api/pair/evaluate` and do not create or mutate stored journeys or alerts.
 
+The untouched `demo-1` SAFE baseline simulates a feed refresh every 15 minutes when read or evaluated. Changed scenarios retain their actual simulated update ages, including expired data. The passenger board hides estimated times when the data quality gate blocks the estimate.
+
 ## Deploy to AWS (CDK)
 
 **Prerequisites:** AWS CLI v2 configured with credentials, Docker running, Node 18+ with `npm`, Python 3.10+ (3.12 recommended), and AWS CDK v2 CLI (`npm install -g aws-cdk`). In the target region (default `us-east-1`), enable **Amazon Nova Lite** model access in Amazon Bedrock so explanations come from Bedrock; the app falls back safely to the template if access is missing.
@@ -215,9 +217,9 @@ The EventBridge worker evaluates the default journey every 5 minutes; repeated i
 ```bash
 cd backend
 python test_engine.py    # 7/7 deterministic fixtures, exact Cedar reason sets
-python -m pytest -q      # 43 tests: API flow, isolation, boundaries, seed integrity, Bedrock validation, alert lifecycle, stateless pair isolation
+python -m pytest -q      # 46 tests: API flow, isolation, boundaries, seed integrity, Bedrock validation, alert retries and feed freshness
 cd ../frontend
-npm test                 # 32 Vitest + Testing Library tests: reasons, dropdowns, components, accessibility, app session flow
+npm test                 # Vitest + Testing Library: reasons, dropdowns, components, accessibility, app session flow
 npm run build            # production bundle
 ```
 

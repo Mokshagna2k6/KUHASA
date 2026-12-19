@@ -361,3 +361,94 @@ def test_publish_failure_reverts_claim_and_allows_later_transition(monkeypatch, 
     ev2 = apply("patchy")
     assert ev2["sns_dispatched"] is True
     assert len(sns.messages) == 1
+
+def test_publish_failure_retries_on_next_same_status_evaluation(monkeypatch, tmp_path):
+    monkeypatch.setenv("DISABLE_BEDROCK", "1")
+    table = LocalTable(str(tmp_path / "state.json"))
+    import handler as handler_module
+
+    class FlakySns:
+        def __init__(self):
+            self.fail = True
+            self.messages = []
+
+        def publish(self, **kwargs):
+            if self.fail:
+                raise RuntimeError("throttled")
+            self.messages.append(kwargs)
+            return {"MessageId": "ok"}
+
+    sns = FlakySns()
+
+    def apply_patchy():
+        item = ensure_seeded(table, "demo-1")
+        f = seed.FIXTURES["patchy"]
+        now = __import__("time").time()
+        item["leg1_delay_mean"], item["leg2_delay_mean"] = float(f["d1"]), float(f["d2"])
+        item["leg1_update_ts"] = now - f["age1"] * 60
+        item["leg2_update_ts"] = now - f["age2"] * 60
+        item["leg_correlation"] = 0.0
+        item["passenger_buffer_mins"] = 0
+        item["active_fixture"] = "patchy"
+        table.put_item(Item=item)
+        return handler_module.evaluate(item, table=table, sns_client=sns)
+
+    ev = apply_patchy()
+    assert ev["status"] == "ALERT"
+    assert ev["sns_dispatched"] is False
+    assert ev["transition_recorded"] is True
+    stored = table.get_item(Key={"PK": "JOURNEY#demo-1", "SK": "META"})["Item"]
+    assert stored["last_status"] == "ALERT"
+    assert stored["last_notified_status"] == "NONE"
+    alerts = table.query_alerts("demo-1")
+    assert len(alerts) == 1 and alerts[0]["sns_dispatched"] is False
+
+    # Next evaluation has the same status but must retry the pending publish.
+    sns.fail = False
+    ev2 = apply_patchy()
+    assert ev2["status"] == "ALERT"
+    assert ev2["transition_recorded"] is False
+    assert ev2["sns_dispatched"] is True
+    assert len(sns.messages) == 1
+    stored = table.get_item(Key={"PK": "JOURNEY#demo-1", "SK": "META"})["Item"]
+    assert stored["last_notified_status"] == "ALERT"
+    # Retry updates the original transition row, not a duplicate one.
+    alerts = table.query_alerts("demo-1")
+    assert len(alerts) == 1 and alerts[0]["sns_dispatched"] is True
+
+    # Once delivered, repeated same-status evaluations stay deduplicated.
+    ev3 = apply_patchy()
+    assert ev3["sns_dispatched"] is False
+    assert len(sns.messages) == 1
+
+
+def test_worker_keeps_pristine_default_demo_fresh_past_an_hour(monkeypatch, tmp_path):
+    monkeypatch.setenv("DISABLE_BEDROCK", "1")
+    import time
+
+    import handler as handler_module
+
+    table, sns = LocalTable(str(tmp_path / "state.json")), LocalSns()
+    item = ensure_seeded(table, "demo-1")
+    stale_at = time.time() - 2 * 3600  # two hours without a simulated refresh
+    item["leg1_update_ts"] = stale_at
+    item["leg2_update_ts"] = stale_at
+    table.put_item(Item=item)
+
+    # Without the refresh this worker tick would evaluate both legs > 60 min old
+    # and turn the default journey UNCERTAIN.
+    monkeypatch.setattr(handler_module, "get_storage", lambda: (table, sns, True))
+    result = handler_module.lambda_handler({}, None)
+    assert result["status"] == "SAFE"
+    assert result["risk"]["risk_percentage"] == 2.8
+    assert len(sns.messages) == 0
+    stored = table.get_item(Key={"PK": "JOURNEY#demo-1", "SK": "META"})["Item"]
+    assert time.time() - stored["leg1_update_ts"] < 300
+    assert time.time() - stored["leg2_update_ts"] < 300
+
+    # A deliberately chosen stale fixture is not silently refreshed to SAFE.
+    patchy = table.get_item(Key={"PK": "JOURNEY#demo-1", "SK": "META"})["Item"]
+    patchy["active_fixture"] = "patchy"
+    table.put_item(Item=patchy)
+    refreshed = ensure_seeded(table, "demo-1")
+    assert refreshed["leg1_update_ts"] == stored["leg1_update_ts"]

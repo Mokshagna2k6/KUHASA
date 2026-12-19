@@ -12,6 +12,10 @@ from storage import dec, get_storage, plain
 
 WATCH_THRESHOLD_PCT = 35.0
 DEMO_SESSION_RE = re.compile(r"^demo-[a-z0-9]{6,32}$")
+# The default demo-1 snapshot represents a simulated feed that refreshes on its
+# own. Without rolling it forward, the EventBridge worker and passenger page
+# would age the seeded SAFE baseline past the 60-minute gate into UNCERTAIN.
+DEFAULT_DEMO_REFRESH_MINS = 15.0
 
 
 def is_demo_journey_id(journey_id):
@@ -42,15 +46,74 @@ def pick_fallback(journey, risk):
     }
 
 
+def _is_pristine_default_baseline(item):
+    """True only for demo-1 still showing the untouched seeded SAFE scenario.
+
+    Deliberately changed scenarios (fixtures, fog, simulate, buffers) are never
+    refreshed, so PATCHY remains stale and UNCERTAIN remains expired as seeded.
+    """
+    if item.get("journey_id") != "demo-1" or item.get("active_fixture") != "safe":
+        return False
+    f = seed.FIXTURES["safe"]
+
+    def _num(value, default):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
+    return (
+        _num(item.get("leg1_delay_mean"), -1.0) == float(f["d1"])
+        and _num(item.get("leg2_delay_mean"), -1.0) == float(f["d2"])
+        and _num(item.get("leg_correlation", 0.0) or 0.0, -1.0) == 0.0
+        and _num(item.get("passenger_buffer_mins", 0) or 0, -1.0) == 0.0
+    )
+
+
+def _refresh_default_demo_if_stale(table, item, now):
+    """Roll demo-1's simulated update timestamps forward only when stale.
+
+    The passenger view and scheduled worker share demo-1. Refreshing every 15+
+    minutes keeps it SAFE indefinitely while still showing a realistic update
+    age between simulated refreshes. Returns True when the item was rewritten.
+    """
+    if not _is_pristine_default_baseline(item):
+        return False
+    ages = []
+    for key in ("leg1_update_ts", "leg2_update_ts"):
+        ts = item.get(key)
+        ages.append(float("inf") if ts is None else (now - float(ts)) / 60.0)
+    if max(ages) < DEFAULT_DEMO_REFRESH_MINS:
+        return False
+    f = seed.FIXTURES["safe"]
+    item["leg1_update_ts"] = now - f["age1"] * 60.0
+    item["leg2_update_ts"] = now - f["age2"] * 60.0
+    # Update only the timestamps so a concurrent evaluation cannot be
+    # overwritten by a stale copy of the entire journey.
+    table.update_item(
+        Key={"PK": item["PK"], "SK": item["SK"]},
+        UpdateExpression="SET leg1_update_ts = :a, leg2_update_ts = :b",
+        ExpressionAttributeValues={
+            ":a": dec(item["leg1_update_ts"]),
+            ":b": dec(item["leg2_update_ts"]),
+        },
+    )
+    return True
+
+
 def ensure_seeded(table, journey_id="demo-1"):
     """Load a journey, seeding known templates and per-session demo IDs only.
 
     Unknown IDs raise KeyError so public endpoints cannot create unbounded rows.
+    The untouched demo-1 SAFE baseline gets its simulated update timestamps
+    rolled forward when they age, so the default demo never rots into UNCERTAIN.
     """
+    now = time.time()
     res = table.get_item(Key={"PK": f"JOURNEY#{journey_id}", "SK": "META"})
     if "Item" in res:
-        return plain(res["Item"])
-    now = time.time()
+        item = plain(res["Item"])
+        _refresh_default_demo_if_stale(table, item, now)
+        return item
     templates = {j["journey_id"]: j for j in [seed.JOURNEY, *seed.EXTRA_JOURNEYS]}
     if journey_id in templates:
         base = dict(templates[journey_id])
@@ -154,7 +217,9 @@ def evaluate(item, table=None, sns_client=None, notify=True):
       - Returning to SAFE/WATCH clears last_notified_status, so a later fresh
         ALERT/UNCERTAIN transition notifies again.
       - If publish fails after the conditional claim, the claim is reverted and
-        the failure is logged so a later evaluation can retry.
+        the failure is logged. The next evaluation of the same status retries
+        the pending notification even though the status itself did not change,
+        and marks the original transition history row as dispatched on success.
     """
     if table is None or sns_client is None:
         default_table, default_sns, _ = get_storage()
@@ -178,10 +243,12 @@ def evaluate(item, table=None, sns_client=None, notify=True):
     sns_dispatched = False
     key = {"PK": "JOURNEY#" + journey_id, "SK": "META"}
 
+    # last_notified_status != status covers both a fresh transition and a
+    # retry after a failed publish; unchanged statuses that already notified
+    # (last_notified_status == status) stay deduplicated.
     should_attempt_alert = (
         notify
         and status in ("ALERT", "UNCERTAIN")
-        and changed
         and j.get("last_notified_status") != status
     )
     if should_attempt_alert:
@@ -238,6 +305,25 @@ def evaluate(item, table=None, sns_client=None, notify=True):
                         reason=type(revert_exc).__name__,
                     )
 
+    alert_sk = f"TS#{int(now):010d}" if changed else None
+    if sns_dispatched and not changed and j.get("last_alert_sk"):
+        # A retry delivers the original transition's pending alert; update that
+        # history row instead of recording a duplicate status change.
+        try:
+            table.update_item(
+                Key={"PK": "ALERT#" + journey_id, "SK": j["last_alert_sk"]},
+                UpdateExpression="SET sns_dispatched = :d",
+                ExpressionAttributeValues={":d": True},
+            )
+        except Exception as exc:  # history marking must never undo a sent alert
+            log_event(
+                "sns_history_update_failed",
+                level="warning",
+                journey_id=journey_id,
+                status=status,
+                reason=type(exc).__name__,
+            )
+
     # Always update the latest snapshot; reset notification state on non-alert statuses.
     if status in ("SAFE", "WATCH"):
         table.update_item(
@@ -247,6 +333,16 @@ def evaluate(item, table=None, sns_client=None, notify=True):
                 ":s": status,
                 ":r": dec(result),
                 ":n": "NONE",
+            },
+        )
+    elif changed:
+        table.update_item(
+            Key=key,
+            UpdateExpression="SET last_status = :s, last_result = :r, last_alert_sk = :k",
+            ExpressionAttributeValues={
+                ":s": status,
+                ":r": dec(result),
+                ":k": alert_sk,
             },
         )
     else:
@@ -261,7 +357,7 @@ def evaluate(item, table=None, sns_client=None, notify=True):
             Item=dec(
                 {
                     "PK": "ALERT#" + journey_id,
-                    "SK": f"TS#{int(now):010d}",
+                    "SK": alert_sk,
                     "sns_dispatched": sns_dispatched,
                     **result,
                 }
@@ -286,7 +382,12 @@ def evaluate(item, table=None, sns_client=None, notify=True):
 
 
 def lambda_handler(event, context):
-    """EventBridge scheduled Lambda entrypoint."""
+    """EventBridge scheduled Lambda entrypoint.
+
+    ensure_seeded rolls the pristine demo-1 SAFE baseline's simulated update
+    timestamps forward when they age, so scheduled evaluations keep it SAFE
+    instead of turning the default journey UNCERTAIN after an hour.
+    """
     table, sns_client, _ = get_storage()
     journey = ensure_seeded(table, "demo-1")
     return evaluate(journey, table=table, sns_client=sns_client)

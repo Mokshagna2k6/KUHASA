@@ -370,8 +370,17 @@ def verify_engine():
 def get_journey(journey_id: str):
     item = _load_seeded_or_404(journey_id)
     result = item.get("last_result")
-    if not result:
-        # First view computes and stores the snapshot, but never sends SNS.
+    # First view computes and stores the snapshot without sending SNS. The
+    # default SAFE baseline is also re-evaluated on read so a stale cached
+    # UNCERTAIN snapshot from aging simulated updates is healed immediately.
+    refreshed_since_result = (
+        journey_id == "demo-1"
+        and item.get("active_fixture") == "safe"
+        and result
+        and max(item.get("leg1_update_ts") or 0, item.get("leg2_update_ts") or 0)
+        > (result.get("evaluated_at") or 0)
+    )
+    if not result or refreshed_since_result:
         result = evaluate(item, table=_TABLE, sns_client=_SNS, notify=False)
         item = _load_seeded_or_404(journey_id)
     return {

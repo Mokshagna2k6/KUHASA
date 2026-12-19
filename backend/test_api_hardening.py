@@ -250,3 +250,23 @@ def test_non_finite_numbers_are_rejected():
         headers={"Content-Type": "application/json"},
     )
     assert r.status_code == 422
+
+def test_default_demo_get_recovers_fresh_safe_baseline_after_aging():
+    import time
+
+    import app as app_module
+
+    assert client.get("/api/journey/demo-1").status_code == 200
+    item = app_module._TABLE.get_item(Key={"PK": "JOURNEY#demo-1", "SK": "META"})["Item"]
+    item["leg1_update_ts"] = time.time() - 2 * 3600
+    item["leg2_update_ts"] = time.time() - 2 * 3600
+    item["active_fixture"] = "safe"
+    app_module._TABLE.put_item(Item=item)
+
+    r = client.get("/api/journey/demo-1")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["evaluation"]["status"] == "SAFE"
+    assert body["evaluation"]["risk"]["risk_percentage"] == 2.8
+    assert body["evaluation"]["data_quality"]["max_leg_stale_mins"] < 15
+    assert app_module._SNS.messages == []
