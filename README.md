@@ -38,6 +38,8 @@ In the passenger view the **journey board and connection verdict sit together ab
 
 Changing the incoming train, onward destination, time-of-day fog profile, or extra platform-change time re-evaluates a fresh backend result immediately. Pair exploration (`POST /api/pair/evaluate`) is **stateless**: it computes a result without creating or mutating a shared journey row and never triggers an alert or SNS side effect, so two visitors checking the same pair cannot affect each other. Each browser tab gets its own isolated demo journey (`demo-<16 hex>`); opening `/demo` directly bootstraps that tab's session on first load. In Scenario Studio, fixture switches and the self-check sit below the passenger verdict, and the decision trace / raw JSON stay collapsed as a secondary tool for reviewers.
 
+**Tell my family:** a **Share with family** button next to the verdict sends a read-only `/share/<journey_id>` link (Web Share API, or a WhatsApp link / copy fallback) that shows the route, status, miss risk, data freshness, and backup train, and refreshes every 60 seconds. Tracked journeys are read with the side-effect-free `GET /api/journey/{id}`; stateless what-if pairs are shared as `/share/pair?l1=…&l2=…&fog=…&buf=…` and re-run `POST /api/pair/evaluate`, so sharing never creates or mutates a journey row.
+
 The UI also ships with an English/हिंदी toggle, a low-light "3 AM" view, a live freshness countdown, and periodic re-evaluation every 60 seconds while viewing the default passenger journey. Origin departure time is shown only when supplied by journey data; it is omitted rather than defaulted.
 
 ### One walk-through: PATCHY

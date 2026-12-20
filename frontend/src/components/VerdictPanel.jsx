@@ -5,6 +5,7 @@ import { apiFetch } from "../api.js";
 import { formatMinsToClock } from "../utils/format.js";
 import { translate } from "../utils/i18n.js";
 import { verdictReason } from "../utils/reasons.js";
+import { ShareButton } from "./ShareButton.jsx";
 
 const VERDICT_CONFIG = {
   SAFE: {
@@ -29,7 +30,7 @@ const VERDICT_CONFIG = {
   },
 };
 
-export function VerdictPanel({ evaluation, journey, lang = "en" }) {
+export function VerdictPanel({ evaluation, journey, lang = "en", shareUrl }) {
   const [copied, setCopied] = useState(false);
   const status = evaluation?.status || "UNCERTAIN";
   const risk = evaluation?.risk;
@@ -172,6 +173,9 @@ export function VerdictPanel({ evaluation, journey, lang = "en" }) {
               {speaking ? <Square className="h-3.5 w-3.5" aria-hidden="true" /> : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
               <span>{speaking ? t("verdict.stop") : t("verdict.listen")}</span>
             </button>
+            {shareUrl && (
+              <ShareButton url={shareUrl} evaluation={evaluation} journey={journey} lang={lang} />
+            )}
             <button
               type="button"
               onClick={handleCopyUpdate}
